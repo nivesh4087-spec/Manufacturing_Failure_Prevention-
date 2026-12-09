@@ -55,7 +55,10 @@ def test_dashboard_estimates_a_reading(predictor):
     probability = metrics["Failure probability"]
     assert 0 <= float(probability.rstrip("%")) <= 100
     assert any(heading.value == "Why this prediction?" for heading in app.subheader)
-    assert len(app.get("arrow_vega_lite_chart")) == 2
+    charts = app.get("arrow_vega_lite_chart")
+    assert len(charts) == 4
+    assert any(heading.value == "Precision–recall curve" for heading in app.subheader)
+    assert any("Average precision: " in block.value for block in app.caption)
     app.radio(key="equipment_split").set_value("Training").run()
     assert not app.exception
     assert app.radio(key="equipment_split").value == "Training"

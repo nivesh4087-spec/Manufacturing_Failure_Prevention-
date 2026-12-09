@@ -69,7 +69,7 @@ Use each section as one slide. The quoted lines are speaking cues. The [technica
 
 1. Submit a [verified demo reading](demo-and-pilot.md#single-reading-walkthrough) to open the dashboard. Compare actual test failures with model alerts, then review the SHAP chart and the submitted reading's explanation.
 2. Upload both readings together and explain the flagged CSV row.
-3. Open **Model performance** and show how to read precision and recall.
+3. Use the held-out confusion matrix to show the missed failures and false alarms. On the precision–recall curve, point to the current 50% threshold and the recorded failure-rate baseline.
 
 > The demo uses two held-out benchmark readings. The full test set provides the performance estimate.
 
