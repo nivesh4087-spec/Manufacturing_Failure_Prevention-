@@ -4,6 +4,7 @@ from hashlib import sha256
 from importlib.metadata import version
 
 from src.evaluation.evaluator import evaluate_all_models, evaluate_model_on_test, save_results
+from src.explainability.local import sample_background
 from src.models.trainer import calibrate_model, save_model_artifacts
 
 
@@ -53,6 +54,9 @@ def finish_training(selection, processed, config, project_root, dataset_path, pr
             "comparison_table": selection["comparison_table"],
         },
         "metrics": metrics,
+        "shap_background": sample_background(
+            processed["X_train_original"], config, config["shap"]["local_background_samples"]
+        ),
         **{key: processed[key] for key in ("scaler", "feature_stats", "feature_names", "numerical_cols")},
     }
     save_model_artifacts(artifacts, config, project_root)

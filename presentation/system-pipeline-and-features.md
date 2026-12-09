@@ -17,7 +17,7 @@ flowchart TD
     J["Manual reading or CSV upload"] --> K["Validate inputs"]
     K --> L["Apply saved preprocessing and predict"]
     I --> L
-    L --> M["Show probability, risk score, and review status"]
+    L --> M["Show probability, risk score, review status, and SHAP for the selected reading"]
 ```
 
 1. **Validate the data.** The CSV contains 10,000 synthetic readings, including 339 labelled failures. The repository checks the required columns, missing values, and records with repeated readings. The model uses the published `Machine failure` label. It excludes record identifiers and the five failure-mode columns, which contain information about the outcome. The published label differs from the union of those flags on 27 rows. [UCI dataset](https://archive.ics.uci.edu/dataset/601/ai4i%2B2020%2Bpredictive%2Bmaintenance%2Bdataset)
@@ -62,7 +62,7 @@ The two reference cutoffs for the documented baseline are 46.8 N·m and 1,422 rp
 
 - **Failure probability** is the calibrated estimate for the supplied reading under the benchmark model. The app flags a reading for review at 50% or above.
 - **Risk score** is `100 × probability^0.85`, rounded to one decimal. Low, moderate, high, and critical bands indicate review priority. The bands use cutoffs of 30, 60, and 80 on the score scale.
-- **Feature explanations** describe what drove a model output. The optional offline SHAP workflow explains the selected base model. Individual contribution display and validation against the calibrated dashboard prediction remain part of the proposed extension. [Risk scoring](../src/risk/scoring.py) · [Explainability code](../src/explainability/shap_engine.py)
+- **SHAP contributions** show how each original input raised or lowered the calibrated model estimate in percentage points. The reference is the mean prediction across 64 sampled training readings. To calculate contributions, the system evaluates every subset of the six original inputs, fills the other inputs from a reference reading, and calculates the derived features again. The six displayed contributions account for the derived features through their original inputs. Reference plus contributions equals the result before rounding. Contributions describe the model's use of the readings. Inspect the equipment to confirm a physical cause. [Local explanation code](../src/explainability/local.py) · [SHAP exact enumeration](https://shap.readthedocs.io/en/stable/generated/shap.ExactExplainer.html)
 
 ## Evaluation to present
 

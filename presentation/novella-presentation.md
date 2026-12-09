@@ -22,8 +22,8 @@ Use each section as one slide. The quoted lines are speaking cues. The [technica
 
 | App feature | How someone uses it |
 | --- | --- |
-| Single-reading assessment | Enter five sensor readings and the product type. Review the estimated failure probability, risk score, and status. |
-| CSV scoring | Score a batch of readings, see how many were flagged, and download all results for review. |
+| Single-reading assessment | Enter five sensor readings and the product type. Review the probability, risk score, and signed SHAP contributions. |
+| CSV scoring | Score a batch, see how many readings were flagged, explain a specific row, and download all results. |
 | Model performance | See the held-out precision, recall, F1, and average precision for the trained model. |
 
 > A technician can assess one reading during a check. A maintenance planner can score a shift export and sort the downloaded rows for review.
@@ -32,7 +32,7 @@ Use each section as one slide. The quoted lines are speaking cues. The [technica
 
 **Training** · AI4I CSV → schema and label checks → train, validation, and test split → derived features and scaling → class-weighted models → validation selection → calibration → held-out evaluation.
 
-**In the app** · Sensor form or CSV → validation → saved feature processing → calibrated Random Forest → probability, risk score, and review status.
+**In the app** · Sensor form or CSV → validation → saved feature processing → calibrated Random Forest → probability, risk score, and SHAP contributions for a selected reading.
 
 > The app reuses the transformations fitted during training. The held-out set is reserved for evaluation after model selection.
 
@@ -59,15 +59,15 @@ Use each section as one slide. The quoted lines are speaking cues. The [technica
 | Explore the data and address the rare failure class | Data checks, exploratory plots, and class-weighted training. |
 | Compare classifiers and report failure-focused metrics | The baseline compares Random Forest and HistGradientBoosting. The search profile also includes Logistic Regression. The requested XGBoost comparison remains open. |
 | Provide a dashboard with early warnings | The app flags readings at the configured probability threshold and supports manual and CSV scoring. A useful warning lead time on a production line remains to be measured. |
-| Explain contributions to individual predictions | The repository includes optional offline SHAP analysis and a helper for individual explanations. Showing and validating individual contributions in the dashboard remains open. |
+| Explain contributions to individual predictions | The dashboard shows exact SHAP contributions to the calibrated estimate. The largest contribution is called out with its reading, direction, and size. Plant validation should check that the explanations help technicians. |
 | Transfer the approach to ceiling-fan production | A proposed pilot starts with one Novella station and validates the model on its telemetry and maintenance events. |
 
-> We can demonstrate scoring, review flags, and benchmark performance today. The next product milestone is showing feature contributions alongside each alert and checking that the explanation is useful to a technician.
+> Each assessment shows which inputs raised or lowered the estimate. The pilot should check whether those explanations guide useful inspections.
 
 ## 8 Live demo
 
-1. Enter the two [verified demo readings](demo-and-pilot.md#single-reading-walkthrough). One is low risk and the other is flagged for review.
-2. Upload both readings together to show how a shift export can be reviewed.
+1. Enter the two [verified demo readings](demo-and-pilot.md#single-reading-walkthrough). Compare their scores and the SHAP contributions that moved each prediction.
+2. Upload both readings together and explain the flagged CSV row.
 3. Open **Model performance** and show how to read precision and recall.
 
 > The demo uses two held-out benchmark readings. The full test set provides the performance estimate.

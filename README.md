@@ -1,6 +1,6 @@
 # Manufacturing Failure Prevention
 
-A predictive-maintenance demo for a suspended-ceiling manufacturing line. Enter a product type and five sensor readings to estimate machine failure risk. The Streamlit app supports individual readings and CSV uploads.
+A predictive-maintenance demo for Novella's ceiling-fan production brief. Enter a product type and five sensor readings to estimate machine failure risk. The Streamlit app shows signed SHAP contributions for each assessment and for selected rows in a CSV upload.
 
 ## Quick start
 
@@ -22,6 +22,8 @@ The bundled [AI4I 2020 Predictive Maintenance Dataset](https://doi.org/10.24432/
 The baseline fits a class-weighted Random Forest and HistGradientBoosting model. It uses a stratified split with seed 42, fits feature engineering and scaling on training data, and selects by validation F1 with average precision as the tiebreaker. It calibrates the winning classifier with isotonic regression using training folds and measures the calibrated model on the held-out test set at a 50% decision threshold.
 
 The training run writes the model and preprocessing bundle to `models/model.joblib`. Its evaluation appears in `reports/results/metrics.json`. The app reads both the model and its evaluation from the trained bundle. Use `--skip-plots` for a quicker run without figures. The `fast` and `full` profiles run hyperparameter search. Those profiles also generate SHAP plots when the optional SHAP package is installed.
+
+The dashboard computes exact SHAP values for its calibrated probability by varying the six original inputs against 64 training reference readings. It recomputes derived features for each combination. The reference probability plus the signed contributions equals the displayed reading's probability before rounding. This dashboard explanation uses the standard dependencies. See the [feature guide](presentation/system-pipeline-and-features.md#reading-an-assessment).
 
 ## Held-out results
 

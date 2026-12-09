@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 import sys
 
+import pandas as pd
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -12,8 +13,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.batch import render_batch
+from app.explanation import render_explanation
 from src.data.loader import load_config
-from src.inference.service import load_predictor, predict_reading
+from src.inference.service import explain_reading, load_predictor, predict_reading
 from src.models.trainer import artifact_path
 from src.risk.scoring import compute_risk_score, get_risk_category
 
@@ -78,13 +80,20 @@ def render_reading(artifacts, config, model_version):
             st.error("The model could not score this reading. Check the training setup and try again.")
             return
 
-        st.session_state["assessment"] = (model_version, probability)
+        explanation = None
+        try:
+            with st.spinner("Calculating SHAP contributions..."):
+                explanation = explain_reading(pd.DataFrame([reading]), artifacts, config)
+        except (ValueError, KeyError):
+            logger.exception("Could not explain the prediction")
+
+        st.session_state["assessment"] = (model_version, probability, explanation)
 
     assessment = st.session_state.get("assessment")
     if assessment is None or assessment[0] != model_version:
         return
 
-    probability = assessment[1]
+    _, probability, explanation = assessment
     score = compute_risk_score(probability, config)
     band = get_risk_category(score, config)["label"].title()
     threshold = config["prediction"]["probability_threshold"]
@@ -94,6 +103,10 @@ def render_reading(artifacts, config, model_version):
     right.metric("Risk score", f"{score:.1f} / 100")
     status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
     st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
+    if explanation is not None:
+        render_explanation(explanation, config)
+    else:
+        st.warning("SHAP contributions are unavailable for this model bundle. Retrain the model to restore them.")
 
 
 def render_metrics(metrics):
@@ -133,7 +146,7 @@ def main():
         return
 
     render_reading(artifacts, config, version)
-    render_batch(artifacts, config)
+    render_batch(artifacts, config, version)
     render_metrics(artifacts["metrics"])
 
 
