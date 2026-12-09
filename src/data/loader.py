@@ -9,7 +9,6 @@ Source: https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance
 Size: 10,000 records, 14 columns
 """
 
-import os
 import logging
 import zipfile
 import urllib.request
@@ -34,11 +33,7 @@ def load_config(config_path: str = "config/config.yaml") -> Dict[str, Any]:
     Raises:
         FileNotFoundError: If config file does not exist.
     """
-    config_file = Path(config_path)
-    if not config_file.exists():
-        # Try relative to project root
-        project_root = Path(__file__).resolve().parent.parent.parent
-        config_file = project_root / config_path
+    config_file = get_project_root() / config_path
 
     if not config_file.exists():
         raise FileNotFoundError(f"Configuration file not found: {config_path}")
@@ -251,7 +246,6 @@ def rename_columns(
     """
     rename_map = config["data"]["feature_names"]
     df_renamed = df.rename(columns=rename_map)
-    logger.info("Columns renamed: %s", list(rename_map.keys()))
     return df_renamed
 
 

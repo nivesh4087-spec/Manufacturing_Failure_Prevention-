@@ -134,7 +134,6 @@ models:
   xgboost:
     enabled: true
     params:
-      use_label_encoder: false
       eval_metric: "logloss"
       verbosity: 0
     hyperparam_grid:
@@ -251,7 +250,7 @@ inspection:
   capture:
     sources:
       - label: "RTSP stream"
-        detail: "rtsp://192.168.1.120:554/cam2"
+        detail: "rtsp://camera.example/cam2"
       - label: "GigE Vision camera"
         detail: "Direct frame grab over the plant network"
       - label: "REST webhook"
