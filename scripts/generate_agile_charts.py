@@ -29,7 +29,7 @@ import numpy as np
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(message)s")
 logger = logging.getLogger("agile")
 
-OUTPUT_DIR = project_root / "reports" / "figures"
+OUTPUT_DIR = project_root / "presentation" / "figures"
 
 # Shared with the dashboard theme so every figure in the project matches.
 BG = "#0e1217"

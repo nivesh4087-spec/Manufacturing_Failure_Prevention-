@@ -41,18 +41,14 @@ data/processed/*.pkl
 # Dataset files in project root (use data/raw/ instead)
 /ai4i2020.csv
 ai4i+2020+predictive+maintenance+dataset.zip
-*.zip
 
 # Model artifacts (too large for git)
-models/*.joblib
-models/*.pkl
-models/*.json
+/models/
 
-# Reports (allow figures and reports to be tracked)
-# reports/figures/*.png
-# reports/figures/*.svg
-reports/results/*.json
-reports/results/*.csv
+# Generated reports. reports/metrics.json is the published evaluation snapshot.
+/reports/figures/
+/reports/results/
+/presentation/model-report.md
 
 # Streamlit — the theme config is part of the project; secrets are not
 .streamlit/secrets.toml
@@ -65,21 +61,11 @@ reports/results/*.csv
 # Logs
 *.log
 
-# Local working notes & agent instructions (not part of the deliverable)
-md/
-
-# Assignment / submission documents (do not commit Word/PDF docs)
-*.docx
-*.pdf
-ps_doc.docx
-
-# Compiled binaries / build outputs
-bin/
+# Local materials and unrelated coursework
+/local_archive/
+/presentation/local/
+/bin/
 *.class
-
-# Unrelated Java coursework kept out of the ML repo
-ServletDemo/
-git-final-project/
 
 # Test coverage & type checking caches
 .coverage

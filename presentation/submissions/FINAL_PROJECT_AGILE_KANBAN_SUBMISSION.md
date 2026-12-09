@@ -46,7 +46,7 @@ found out which of them actually worked.
 
 ### Velocity across both sprints
 
-![Velocity by sprint](reports/figures/sprint_velocity.png)
+![Velocity by sprint](../figures/sprint_velocity.png)
 
 Both sprints closed everything committed. Sprint 2 was deliberately scoped
 smaller (34 against 42) because hardening work carries more unknowns than
@@ -54,7 +54,7 @@ greenfield feature work — you cannot estimate a bug you have not found yet.
 
 ### Sprint 1 burndown
 
-![Sprint 1 burndown](reports/figures/burndown_chart.png)
+![Sprint 1 burndown](../figures/burndown_chart.png)
 
 | Day | Ideal remaining | Actual remaining | Completed |
 |---|---|---|---|
@@ -78,11 +78,11 @@ of a sprint that front-loads setup.
 
 ### Sprint 2 burndown
 
-![Sprint 2 burndown](reports/figures/burndown_sprint2.png)
+![Sprint 2 burndown](../figures/burndown_sprint2.png)
 
 ### Sprint 2 cumulative flow
 
-![Cumulative flow](reports/figures/cumulative_flow.png)
+![Cumulative flow](../figures/cumulative_flow.png)
 
 A thin *In progress* band throughout means work was being finished rather than
 started and parked — the failure mode a cumulative flow diagram exists to expose.
@@ -420,9 +420,9 @@ and carrying work over.
 
 1. **Kanban board**: `https://github.com/users/nivesh4087-spec/projects/1`
 2. **Repository**: `https://github.com/nivesh4087-spec/Smart_Ceiling_Fan_Manufacturing_Failure_Prevention-`
-3. **Burndown charts**: `reports/figures/burndown_chart.png` (Sprint 1),
-   `reports/figures/burndown_sprint2.png` (Sprint 2)
-4. **Supporting charts**: `reports/figures/sprint_velocity.png`,
-   `reports/figures/cumulative_flow.png`
+3. **Burndown charts**: `presentation/figures/burndown_chart.png` (Sprint 1),
+   `presentation/figures/burndown_sprint2.png` (Sprint 2)
+4. **Supporting charts**: `presentation/figures/sprint_velocity.png`,
+   `presentation/figures/cumulative_flow.png`
 5. **Issue template**: `.github/ISSUE_TEMPLATE/story.md`
 6. **Regenerate the charts**: `python scripts/generate_agile_charts.py`

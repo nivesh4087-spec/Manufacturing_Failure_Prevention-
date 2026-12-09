@@ -160,5 +160,5 @@ See `.gitignore` — but the key items are:
 - Model artifacts (`models/*.joblib`, etc.) — these are generated, not source
 - Dataset files (`*.csv`, `*.zip`) — too large; the pipeline downloads automatically
 - Generated reports (`reports/figures/`, `reports/results/`)
-- Assignment / submission documents (`*.docx`, `*.pdf`)
+- Local assignment exports in `presentation/local/`
 - Virtual environments (`venv/`, `.venv/`)
