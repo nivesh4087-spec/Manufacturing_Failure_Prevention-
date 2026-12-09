@@ -22,6 +22,7 @@ Use each section as one slide. The quoted lines are speaking cues. The [technica
 
 | App feature | How someone uses it |
 | --- | --- |
+| Equipment dashboard | Switch between held-out test and training data. Filter for recorded failures, model alerts, missed failures, and false alarms. Compare SHAP feature importance for failed and normal readings. |
 | Single-reading assessment | Enter five sensor readings and the product type. Review the probability, risk score, and signed SHAP contributions. |
 | CSV scoring | Score a batch, see how many readings were flagged, explain a specific row, and download all results. |
 | Model performance | See the held-out precision, recall, F1, and average precision for the trained model. |
@@ -66,7 +67,7 @@ Use each section as one slide. The quoted lines are speaking cues. The [technica
 
 ## 8 Live demo
 
-1. Enter the two [verified demo readings](demo-and-pilot.md#single-reading-walkthrough). Compare their scores and the SHAP contributions that moved each prediction.
+1. Submit a [verified demo reading](demo-and-pilot.md#single-reading-walkthrough) to open the dashboard. Compare actual test failures with model alerts, then review the SHAP chart and the submitted reading's explanation.
 2. Upload both readings together and explain the flagged CSV row.
 3. Open **Model performance** and show how to read precision and recall.
 

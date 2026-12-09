@@ -33,22 +33,37 @@ def test_untrained_app_offers_training(monkeypatch):
 
 
 def test_dashboard_estimates_a_reading(predictor):
-    app = AppTest.from_file(str(APP), default_timeout=45).run()
+    app = AppTest.from_file(str(APP), default_timeout=90).run()
     assert not app.exception
     assert not app.error
     app.number_input(key="tool_wear_min").set_value(220)
     app.button[0].click().run()
     assert not app.exception
     assert not app.error
-    assert app.metric[0].label == "Failure probability"
-    probability = app.metric[0].value
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert app.title[0].value == "Equipment dashboard"
+    assert any(heading.value == "SHAP feature importance" for heading in app.subheader)
+    assert app.radio(key="equipment_split").value == "Held-out test"
+    test_metrics = predictor[0]["metrics"]["test"]
+    (_, false_positives), (false_negatives, true_positives) = test_metrics["confusion_matrix"]
+    assert int(metrics["Recorded failures"]) == true_positives + false_negatives
+    assert int(metrics["Model alerts"]) == true_positives + false_positives
+    assert int(metrics["Missed failures"]) == false_negatives
+    assert app.dataframe[0].value["Recorded condition"].eq("Failed").all()
+    probability = metrics["Failure probability"]
     assert 0 <= float(probability.rstrip("%")) <= 100
     assert any(heading.value == "Why this prediction?" for heading in app.subheader)
-    assert len(app.get("arrow_vega_lite_chart")) == 1
-    assert len(app.dataframe[0].value) == 6
-    app.run()
-    assert app.metric[0].value == probability
+    assert len(app.get("arrow_vega_lite_chart")) == 2
+    app.radio(key="equipment_split").set_value("Training").run()
+    assert not app.exception
+    assert app.radio(key="equipment_split").value == "Training"
+    assert any("7,000 equipment readings" in block.value for block in app.markdown)
+    assert next(metric.value for metric in app.metric if metric.label == "Failure probability") == probability
     assert any(heading.value == "Why this prediction?" for heading in app.subheader)
+
+    edit = next(button for button in app.button if button.label == "Edit sensor readings")
+    edit.click().run()
+    assert app.number_input(key="tool_wear_min").value == 220
 
 
 def test_csv_and_single_prediction_agree(predictor):

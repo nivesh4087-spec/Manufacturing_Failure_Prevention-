@@ -1,6 +1,6 @@
 # Manufacturing Failure Prevention
 
-A predictive-maintenance demo for Novella's ceiling-fan production brief. Enter a product type and five sensor readings to estimate machine failure risk. The Streamlit app shows signed SHAP contributions for each assessment and for selected rows in a CSV upload.
+A predictive-maintenance demo for Novella's ceiling-fan production brief. Enter a product type and five sensor readings to open the equipment dashboard. Review recorded failures, model alerts, missed failures, and false alarms on the held-out test set or the training set. The dataset represents synthetic equipment readings.
 
 ## Quick start
 
@@ -24,6 +24,8 @@ The baseline fits a class-weighted Random Forest and HistGradientBoosting model.
 The training run writes the model and preprocessing bundle to `models/model.joblib`. Its evaluation appears in `reports/results/metrics.json`. The app reads both the model and its evaluation from the trained bundle. Use `--skip-plots` for a quicker run without figures. The `fast` and `full` profiles run hyperparameter search. Those profiles also generate SHAP plots when the optional SHAP package is installed.
 
 The dashboard computes exact SHAP values for its calibrated probability by varying the six original inputs against 64 training reference readings. It recomputes derived features for each combination. The reference probability plus the signed contributions equals the displayed reading's probability before rounding. This dashboard explanation uses the standard dependencies. See the [feature guide](presentation/system-pipeline-and-features.md#reading-an-assessment).
+
+The equipment dashboard also compares mean absolute SHAP values for sampled failed and normal readings from the selected split. The detail for a submitted reading, selected equipment row, or uploaded CSV row shows the direction and size of each contribution.
 
 ## Held-out results
 

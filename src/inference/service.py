@@ -6,7 +6,7 @@ import logging
 import pandas as pd
 
 from src.data.loader import load_training_dataset
-from src.explainability.local import exact_shap, sample_background
+from src.explainability.local import exact_shap, sample_background, shap_contributions
 from src.inference.batch import default_mapping_for_raw_dataset, predict_probabilities, score_frame
 from src.models.trainer import load_model_artifacts
 from src.preprocessing.pipeline import encode_type_column, rename_columns, split_data
@@ -19,16 +19,23 @@ def load_predictor(config, project_root):
     trained_config = artifacts["config"]
     if "shap_background" not in artifacts:
         try:
-            raw, path = load_training_dataset(trained_config, project_root)
-            if sha256(path.read_bytes()).hexdigest() == artifacts["metrics"]["dataset_sha256"]:
-                encoded = encode_type_column(rename_columns(raw, trained_config), trained_config)
-                train, *_ = split_data(encoded, trained_config)
-                artifacts["shap_background"] = sample_background(
-                    train, trained_config, config["shap"]["local_background_samples"]
-                )
+            raw = load_model_dataset(artifacts, trained_config, project_root)
+            encoded = encode_type_column(rename_columns(raw, trained_config), trained_config)
+            train, *_ = split_data(encoded, trained_config)
+            artifacts["shap_background"] = sample_background(
+                train, trained_config, config["shap"]["local_background_samples"]
+            )
         except (KeyError, OSError, ValueError):
             logger.warning("Could not restore the SHAP reference for the existing model bundle.")
     return artifacts, trained_config
+
+
+def load_model_dataset(artifacts, config, project_root):
+    """Load the dataset that matches the calibrated model's recorded fingerprint."""
+    raw, path = load_training_dataset(config, project_root)
+    if sha256(path.read_bytes()).hexdigest() != artifacts["metrics"].get("dataset_sha256"):
+        raise ValueError("The dataset has changed since this model was trained. Retrain to review its readings.")
+    return raw
 
 
 def validate_readings(frame, config):
@@ -91,11 +98,23 @@ def explain_reading(frame, artifacts, config):
     """Give SHAP contributions for one manual input or one uploaded row."""
     if len(frame) != 1:
         raise ValueError("Select one reading to explain.")
+    reading = prepare_readings(frame, config).iloc[0]
+    return exact_shap(reading, _background(artifacts), lambda rows: _predict(rows, artifacts, config))
+
+
+def explain_readings(frame, artifacts, config):
+    """Return one row of signed SHAP contributions per sampled input reading."""
+    readings = prepare_readings(frame, config)
+    return shap_contributions(
+        readings, _background(artifacts), lambda rows: _predict(rows, artifacts, config)
+    )
+
+
+def _background(artifacts):
     background = artifacts.get("shap_background")
     if background is None or background.empty:
         raise ValueError("Train the model again to add the SHAP reference data.")
-    reading = prepare_readings(frame, config).iloc[0]
-    return exact_shap(reading, background, lambda rows: _predict(rows, artifacts, config))
+    return background
 
 
 def predict_csv(frame, artifacts, config):

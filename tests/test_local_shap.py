@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from src.explainability.local import exact_shap
+from src.explainability.local import exact_shap, shap_contributions
 
 
 def test_exact_shap_splits_an_interaction_and_ignores_unused_inputs():
@@ -15,3 +15,8 @@ def test_exact_shap_splits_an_interaction_and_ignores_unused_inputs():
     assert explanation["reference_probability"] == pytest.approx(0.2)
     assert explanation["probability"] == pytest.approx(0.8)
     assert explanation["contributions"] == pytest.approx({"a": 0.3, "b": 0.3, "unused": 0})
+
+    scored = pd.DataFrame([reading, reading.replace({1: 0})], index=[12, 42])
+    changes = shap_contributions(scored, reference, predict)
+    assert changes.loc[12].to_dict() == pytest.approx(explanation["contributions"])
+    assert changes.loc[42].sum() == pytest.approx(0)
