@@ -9,11 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.pages.ceiling_inspection import recommended_change_point, tool_wear_failure_profile
-
-# The Streamlit cache decorator wraps the function; call the plain one in tests.
-profile_fn = tool_wear_failure_profile.__wrapped__
-
+from src.reporting.tool_wear import recommended_change_point, tool_wear_failure_profile
 
 def synthetic_dataset(
     n_per_bucket: int = 200,
@@ -42,7 +38,7 @@ def dataset():
 
 @pytest.fixture(scope="module")
 def profile(dataset):
-    return profile_fn(dataset, "Machine failure")
+    return tool_wear_failure_profile(dataset, "Machine failure")
 
 
 class TestProfile:
@@ -69,11 +65,11 @@ class TestProfile:
         assert "twf" in profile.columns
 
     def test_twf_column_is_omitted_when_absent(self, dataset):
-        without = profile_fn(dataset.drop(columns=["TWF"]), "Machine failure")
+        without = tool_wear_failure_profile(dataset.drop(columns=["TWF"]), "Machine failure")
         assert "twf" not in without.columns
 
     def test_bin_width_is_configurable(self, dataset):
-        wide = profile_fn(dataset, "Machine failure", bin_width=50)
+        wide = tool_wear_failure_profile(dataset, "Machine failure", bin_width=50)
         assert len(wide) < 13
 
 
@@ -98,14 +94,14 @@ class TestChangePoint:
         assert recommended_change_point(profile)["kind"] == "tool-wear failures"
 
     def test_falls_back_to_all_failures_without_twf(self, dataset):
-        without = profile_fn(dataset.drop(columns=["TWF"]), "Machine failure")
+        without = tool_wear_failure_profile(dataset.drop(columns=["TWF"]), "Machine failure")
         assert recommended_change_point(without)["kind"] == "failures"
 
     def test_returns_empty_for_a_flat_profile(self):
         # No wear-related rise means there is no defensible change point, and
         # the page must not invent one.
         flat = synthetic_dataset(breakpoint_min=10_000, low_rate=0.05)
-        assert recommended_change_point(profile_fn(flat, "Machine failure")) == {}
+        assert recommended_change_point(tool_wear_failure_profile(flat, "Machine failure")) == {}
 
     def test_returns_empty_for_an_empty_profile(self):
         assert recommended_change_point(pd.DataFrame()) == {}
@@ -124,7 +120,7 @@ class TestAgainstRealDataset:
             df = load_dataset(config)
         except Exception:
             pytest.skip("AI4I dataset not available locally")
-        return recommended_change_point(profile_fn(df, config["data"]["target_column"]))
+        return recommended_change_point(tool_wear_failure_profile(df, config["data"]["target_column"]))
 
     def test_recommends_a_threshold_in_the_documented_range(self, real_finding):
         # The README and the project report both quote this interval; if the

@@ -38,17 +38,6 @@ from sklearn.metrics import (
     brier_score_loss,
 )
 
-# XGBoost is an optional heavy dependency. Import it lazily so a minimal install
-# (or an environment where the wheel failed to build) can still train, evaluate
-# and serve the scikit-learn models instead of failing at import time.
-try:
-    import xgboost as xgb
-
-    XGBOOST_AVAILABLE = True
-except ImportError:  # pragma: no cover - depends on the install profile
-    xgb = None
-    XGBOOST_AVAILABLE = False
-
 logger = logging.getLogger(__name__)
 
 
@@ -74,9 +63,9 @@ def get_model_registry(config: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                 random_state=config["project"]["random_seed"],
             ),
             "param_grid": {
-                f"C": config["models"]["logistic_regression"]["hyperparam_grid"]["C"],
-                f"penalty": config["models"]["logistic_regression"]["hyperparam_grid"]["penalty"],
-                f"class_weight": config["models"]["logistic_regression"]["hyperparam_grid"]["class_weight"],
+                "C": config["models"]["logistic_regression"]["hyperparam_grid"]["C"],
+                "penalty": config["models"]["logistic_regression"]["hyperparam_grid"]["penalty"],
+                "class_weight": config["models"]["logistic_regression"]["hyperparam_grid"]["class_weight"],
             },
             "type": "linear",
         }
@@ -88,22 +77,6 @@ def get_model_registry(config: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                 random_state=config["project"]["random_seed"],
             ),
             "param_grid": config["models"]["random_forest"]["hyperparam_grid"],
-            "type": "tree",
-        }
-
-    if config["models"]["xgboost"]["enabled"] and not XGBOOST_AVAILABLE:
-        logger.warning(
-            "XGBoost is enabled in config but not installed — skipping it. "
-            "Run `pip install xgboost` to include it in the comparison."
-        )
-
-    if config["models"]["xgboost"]["enabled"] and XGBOOST_AVAILABLE:
-        models["XGBoost"] = {
-            "estimator": xgb.XGBClassifier(
-                **config["models"]["xgboost"]["params"],
-                random_state=config["project"]["random_seed"],
-            ),
-            "param_grid": config["models"]["xgboost"]["hyperparam_grid"],
             "type": "tree",
         }
 

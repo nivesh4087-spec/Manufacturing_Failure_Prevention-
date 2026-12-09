@@ -150,16 +150,8 @@ def download_dataset(config: Dict[str, Any]) -> Path:
         logger.info("Download complete. Extracting...")
 
         with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(raw_dir)
-
-        csv_files = list(raw_dir.glob("*.csv"))
-        if csv_files:
-            found_csv = csv_files[0]
-            if found_csv.name != config["data"]["dataset_filename"]:
-                found_csv.rename(csv_path)
-            logger.info("Dataset extracted to %s", csv_path)
-        else:
-            raise FileNotFoundError("No CSV file found in downloaded archive.")
+            csv_path.write_bytes(zf.read(config["data"]["dataset_filename"]))
+        logger.info("Dataset extracted to %s", csv_path)
 
         if zip_path.exists():
             zip_path.unlink()
@@ -172,20 +164,6 @@ def download_dataset(config: Dict[str, Any]) -> Path:
     return csv_path
 
 
-
-def load_from_database(db_type: str, connection_string: str, query_or_table: str) -> pd.DataFrame:
-    """Load dataset directly from an external database (PostgreSQL, MySQL, SQLite, MongoDB, Snowflake)."""
-    try:
-        import sqlalchemy
-        engine = sqlalchemy.create_engine(connection_string)
-        if query_or_table.strip().lower().startswith("select"):
-            df = pd.read_sql_query(query_or_table, engine)
-        else:
-            df = pd.read_sql_table(query_or_table, engine)
-        return df
-    except Exception as e:
-        logger.error("Failed to fetch data from database (%s): %s", db_type, e)
-        raise RuntimeError(f"Database Connection Error ({db_type}): {e}")
 
 def load_dataset(
     config: Dict[str, Any],

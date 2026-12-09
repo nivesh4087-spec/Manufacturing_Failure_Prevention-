@@ -5,16 +5,14 @@ matplotlib==3.10.3
 numpy==2.2.6
 openpyxl==3.1.5
 pandas==2.2.3
-plotly==5.24.1
 PyYAML==6.0.2
 scikit-learn==1.6.1
+scipy==1.15.3
 seaborn==0.13.2
 shap==0.47.2
-SQLAlchemy==2.0.41
 streamlit==1.45.1
 threadpoolctl==3.6.0
 ucimlrepo==0.0.7
-xgboost==2.1.4
 
 # Tests
 pytest==8.3.5

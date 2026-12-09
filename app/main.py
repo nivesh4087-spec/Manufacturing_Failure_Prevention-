@@ -1,470 +1,126 @@
-"""
-Predictive Maintenance & Inspection Platform
-============================================
-Streamlit entry point: theme injection, sidebar, cold-start handling and routing.
+﻿"""Streamlit entry point for machine failure prediction."""
 
-Usage:
-    streamlit run app/main.py
-"""
-
-from __future__ import annotations
-
-import json
 import logging
-import sys
-from datetime import datetime
 from pathlib import Path
-
-# Resolve the project root and drop `app/` from sys.path, or `app.pages` shadows
-# the stdlib-adjacent name `pages` that Streamlit itself looks for.
-project_root = Path(__file__).resolve().parent.parent
-app_dir = str(Path(__file__).resolve().parent)
-if app_dir in sys.path:
-    sys.path.remove(app_dir)
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
+import sys
 
 import streamlit as st
 
-logging.basicConfig(level=logging.WARNING)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-st.set_page_config(
-    page_title="Predictive Maintenance & Inspection Platform",
-    page_icon="◉",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+from app.batch import render_batch
+from src.data.loader import load_config
+from src.inference.service import load_predictor, predict_reading
+from src.models.trainer import artifact_path
+from src.risk.scoring import compute_risk_score, get_risk_category
 
-from app.components.styles import (
-    panel,  # noqa: E402  (must follow set_page_config)
-    get_custom_css,
-    render_footer,
-    render_kv_rows,
-    render_notice,
-    render_pill,
-)
-
-st.markdown(get_custom_css(), unsafe_allow_html=True)
+logger = logging.getLogger(__name__)
+TRAIN_COMMAND = "python scripts/train_pipeline.py --mode baseline"
 
 
-# ============================================================================
-# Cached loaders
-# ============================================================================
-
-@st.cache_resource(show_spinner="Loading models...")
-def load_artifacts():
-    """Load model artifacts and configuration. Cached for the server's lifetime."""
-    from src.data.loader import load_config
-    from src.inference.service import load_predictor
-
-    config = load_config(str(project_root / "config" / "config.yaml"))
-    return load_predictor(config, project_root)
+@st.cache_resource(max_entries=1, show_spinner=False)
+def get_predictor(model_version):
+    """Reload the model when training replaces the bundle."""
+    return load_predictor(load_config(), PROJECT_ROOT)
 
 
-@st.cache_data(show_spinner="Loading telemetry...")
-def load_raw_dataset():
-    """Load the raw sensor dataset."""
-    from src.data.loader import load_config, load_dataset
+def render_setup(config):
+    st.info("Train a model on the bundled AI4I dataset to start scoring readings.")
+    if st.button("Train model", type="primary"):
+        from src.models.baseline import train_baseline
 
-    config = load_config(str(project_root / "config" / "config.yaml"))
-    return load_dataset(config)
-
-
-@st.cache_data(show_spinner=False)
-def load_results_json(filename: str):
-    """Load a JSON results file written by the training pipeline, if present."""
-    filepath = project_root / "reports" / "results" / filename
-    if filepath.exists():
-        with open(filepath, "r", encoding="utf-8") as fh:
-            return json.load(fh)
-    return None
-
-
-@st.cache_data(show_spinner=False)
-def load_config_only():
-    """Load configuration without touching model artifacts.
-
-    The cold-start screen needs the config before any model exists.
-    """
-    from src.data.loader import load_config
-
-    return load_config(str(project_root / "config" / "config.yaml"))
-
-
-def _package_version(name: str) -> str:
-    """Return an installed package's version, or ``"not installed"``."""
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        return version(name)
-    except PackageNotFoundError:
-        return "not installed"
-
-
-# ============================================================================
-# Session state
-# ============================================================================
-
-#: Page label -> (module path, extra loader arguments). The sidebar renders these
-#: in order and the router dispatches on the label.
-PAGES = {
-    "Asset Health": "app.pages.executive_overview",
-    "Risk Assessment": "app.pages.risk_predictor",
-    "Data Explorer": "app.pages.data_explorer",
-    "Model Diagnostics": "app.pages.explainable_ai",
-    "Defect Inspection": "app.pages.ceiling_inspection",
-    "Model & Cost Analysis": "app.pages.model_comparison",
-    "Batch Analysis": "app.pages.upload_predict",
-    "Alerts": "app.pages.monitoring_alerts",
-}
-
-
-def init_session_state() -> None:
-    """Seed the session keys the pages rely on."""
-    if "prediction_history" not in st.session_state:
-        from src.risk.scoring import PredictionHistory
-
-        st.session_state.prediction_history = PredictionHistory(max_entries=500)
-
-    if "current_page" not in st.session_state:
-        st.session_state.current_page = next(iter(PAGES))
-
-    # The guide is opt-in from the sidebar. Auto-opening a modal over the
-    # dashboard on every fresh session gets dismissed unread and puts a click
-    # between the user and their data.
-    st.session_state.setdefault("show_guide", False)
-
-
-init_session_state()
-
-
-# ============================================================================
-# Cold start
-# ============================================================================
-
-def render_cold_start() -> None:
-    """Explain the missing artifacts and offer a one-click baseline training run.
-
-    Without this, a fresh clone lands on a raw stack trace. The button trains the
-    same preprocessing pipeline with fixed hyperparameters (~20-40s) instead of
-    making the user wait out the full randomised search.
-    """
-    st.markdown(
-        '<div class="masthead"><div><h1>Model artifacts not found</h1>'
-        '<div class="masthead-sub">The dashboard needs a trained model before it '
-        "can score telemetry. Train a fast baseline now, or run the full pipeline "
-        "for the tuned, calibrated model set.</div></div></div>",
-        unsafe_allow_html=True,
-    )
-
-    left, right = st.columns(2, gap="large")
-
-    with left:
-        with panel('Option A — baseline, about 30 seconds'):
-            st.markdown(
-                "Trains Random Forest and HistGradientBoosting with fixed "
-                "hyperparameters, calibrates the better of the two, and writes the "
-                "same artifacts the full pipeline produces. Good enough to explore "
-                "every page."
-            )
-
-            if st.button("Train baseline model", type="primary", use_container_width=True):
-                status = st.status("Starting...", expanded=True)
-                try:
-                    from src.models.baseline import train_baseline
-
-                    config = load_config_only()
-                    summary = train_baseline(
-                        config,
-                        project_root,
-                        progress=lambda message: status.write(message),
-                    )
-                    status.update(
-                        label=f"Done in {summary['elapsed_seconds']}s — "
-                        f"best model: {summary['best_model_name']}",
-                        state="complete",
-                    )
-                    load_artifacts.clear()
-                    st.rerun()
-                except Exception as exc:  # surfaced to the user, not swallowed
-                    status.update(label="Training failed", state="error")
-                    st.error(f"{type(exc).__name__}: {exc}")
-
-
-    with right:
-        with panel('Option B — full pipeline, 10 to 20 minutes'):
-            st.markdown(
-                "Randomised hyperparameter search across every enabled model family, "
-                "probability calibration, SHAP analysis, ablation study and the full "
-                "figure set. Run it in a terminal:"
-            )
-            st.code("python scripts/train_pipeline.py --mode full", language="bash")
-            st.markdown("Or the quicker searched profile:")
-            st.code("python scripts/train_pipeline.py --mode fast", language="bash")
-
-
-
-# ============================================================================
-# Sidebar
-# ============================================================================
-
-def render_sidebar(artifacts_ready: bool) -> None:
-    """Render brand, navigation and the live system panel."""
-    with st.sidebar:
-        st.markdown(
-            """
-            <div style="padding: 2px 2px 12px 2px;">
-                <div style="font-size: 0.92rem; font-weight: 600; color: var(--ink);
-                            letter-spacing: -0.01em;">
-                    Predictive Maintenance
-                </div>
-                <div style="font-size: 0.66rem; color: var(--ink-muted); font-weight: 500;
-                            letter-spacing: 0.09em; text-transform: uppercase; margin-top: 2px;">
-                    Ceiling Systems Plant
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        # Bound to session state by key, and seeded with the current page's
-        # index, so the selection survives a rerun and can be driven
-        # programmatically (the guide's links, and the headless tests).
-        page_names = list(PAGES)
-        current = st.session_state.get("current_page", page_names[0])
-        st.radio(
-            "Navigation",
-            page_names,
-            index=page_names.index(current) if current in page_names else 0,
-            label_visibility="collapsed",
-            key="nav_choice",
-        )
-        st.session_state.current_page = st.session_state.nav_choice
-
-        st.markdown("<hr>", unsafe_allow_html=True)
-
-        # --- live system panel, read from the artifacts rather than hardcoded
-        model_name = "—"
-        profile = "—"
-        if artifacts_ready:
-            try:
-                artifacts, _ = load_artifacts()
-                model_name = artifacts.get("best_model_name", "—")
-                profile = artifacts.get("training_profile", "full pipeline")
-            except Exception:
-                artifacts_ready = False
-
-        if artifacts_ready:
-            engine_pill = render_pill("Online", "good")
+        try:
+            with st.spinner("Training and evaluating the model..."):
+                train_baseline(config, PROJECT_ROOT, generate_plots=False)
+        except (FileNotFoundError, ValueError) as exc:
+            st.error(str(exc))
+        except Exception:
+            logger.exception("Training failed")
+            st.error("Training failed. Run the terminal command to see the details.")
         else:
-            engine_pill = render_pill("No model", "critical")
+            st.rerun()
+    st.code(TRAIN_COMMAND, language="bash")
 
-        source_pill = (
-            render_pill("Uploaded batch", "accent")
-            if "uploaded_dataset" in st.session_state
-            else render_pill("Plant telemetry", "neutral")
-        )
 
-        st.markdown(
-            '<div style="font-size: 0.66rem; font-weight: 600; color: var(--ink-muted); '
-            'text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px;">'
-            "System</div>",
-            unsafe_allow_html=True,
-        )
-        st.markdown(
-            render_kv_rows(
-                {
-                    "Engine": engine_pill,
-                    "Data source": source_pill,
-                    "Model": f'<span style="font-size:0.74rem;">{model_name}</span>',
-                    "Profile": f'<span style="font-size:0.74rem;">{profile}</span>',
-                    "SHAP": f'<span style="font-size:0.74rem;">{_package_version("shap")}</span>',
-                }
-            ),
-            unsafe_allow_html=True,
-        )
-
-        st.markdown("<hr>", unsafe_allow_html=True)
-
-        if st.button("How to use this platform", use_container_width=True):
-            st.session_state.show_guide = True
-
-        with st.expander("Connect a database"):
-            st.caption("Stream telemetry from an existing plant historian or warehouse.")
-            db_type = st.selectbox(
-                "Engine",
-                ["PostgreSQL", "MySQL", "SQLite", "MongoDB", "Snowflake", "Oracle"],
-                key="sidebar_db_type",
+def render_reading(artifacts, config):
+    with st.form("reading"):
+        st.subheader("Sensor readings")
+        st.caption("The form starts with an example. Replace it with your machine readings.")
+        columns = st.columns(2)
+        reading = {}
+        for index, (field, settings) in enumerate(config["sensor_inputs"].items()):
+            reading[field] = columns[index % 2].number_input(
+                settings["label"], min_value=settings["min"], max_value=settings["max"],
+                value=settings["default"], step=settings["step"], key=field,
             )
-            conn_str = st.text_input(
-                "Connection URI",
-                placeholder="postgresql://user:pass@host:5432/plant",
-                key="sidebar_conn_str",
-            )
-            query_str = st.text_input(
-                "Table or query",
-                value="SELECT * FROM telemetry LIMIT 1000",
-                key="sidebar_query_str",
-            )
-            if st.button("Connect and sync", key="sidebar_db_btn", use_container_width=True):
-                if not conn_str.strip():
-                    st.warning("Enter a connection URI first.")
-                else:
-                    try:
-                        from src.data.loader import load_from_database
+        encoding = config["preprocessing"]["type_encoding"]
+        tag = columns[1].selectbox("Product type", list(encoding), index=list(encoding).index("M"))
+        reading["type"] = encoding[tag]
+        submitted = st.form_submit_button("Estimate failure risk", type="primary")
 
-                        df_db = load_from_database(db_type, conn_str, query_str)
-                        st.session_state.uploaded_dataset = df_db
-                        st.success(f"Loaded {len(df_db):,} rows from {db_type}.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"{type(exc).__name__}: {exc}")
+    if submitted:
+        try:
+            probability = predict_reading(reading, artifacts, config)
+        except ValueError as exc:
+            st.error(str(exc))
+            return
+        except Exception:
+            logger.exception("Prediction failed")
+            st.error("The model could not score this reading. Check the training setup and try again.")
+            return
 
-        st.markdown(
-            '<div style="margin-top: 18px; font-size: 0.68rem; color: var(--ink-muted); '
-            "border: 1px solid var(--border); border-radius: 4px; padding: 9px 11px; "
-            'line-height: 1.5;">'
-            "Predictions come from a calibrated statistical model. Confirm the "
-            "physical condition of equipment before acting on a recommendation."
-            "</div>",
-            unsafe_allow_html=True,
+        score = compute_risk_score(probability, config)
+        band = get_risk_category(score, config)["label"].title()
+        threshold = config["prediction"]["probability_threshold"]
+        st.subheader("Assessment")
+        left, right = st.columns(2)
+        left.metric("Failure probability", f"{probability:.1%}")
+        right.metric("Risk score", f"{score:.1f} / 100")
+        status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
+        st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
+
+
+def render_metrics(metrics):
+    result = metrics["test"]
+    with st.expander("Model performance"):
+        st.write(f"{result['model']} with {metrics['calibration']} calibration")
+        st.caption(
+            f"Held-out AI4I test set · {metrics['split_rows']['test']:,} readings · "
+            f"{metrics['test_failures']} recorded failures"
         )
+        st.dataframe({
+            "Metric": ["Precision", "Recall", "F1", "Average precision"],
+            "Score": [f"{result[key]:.3f}" for key in ("precision", "recall", "f1", "pr_auc")],
+        }, hide_index=True)
 
 
-# ============================================================================
-# Guide dialog
-# ============================================================================
+def main():
+    st.set_page_config(page_title="Machine failure prediction", layout="centered")
+    st.title("Machine failure prediction")
+    st.write("Estimate failure risk from manufacturing sensor readings.")
+    st.caption("Model trained on the synthetic AI4I 2020 benchmark.")
 
-@st.dialog("How to use this platform", width="large")
-def render_guide_dialog() -> None:
-    """Short orientation covering the workflow, not a feature list."""
-    st.markdown(
-        """
-**The normal workflow is: look at the fleet, then drill into one asset, then act.**
-
-| Page | What it answers |
-|:--|:--|
-| **Asset Health** | How is the fleet doing right now, and which assets need attention? |
-| **Risk Assessment** | What is this specific machine's failure probability, and why? |
-| **Data Explorer** | What does the underlying sensor record actually look like? |
-| **Model Diagnostics** | Which sensor readings drive the model's decisions overall? |
-| **Defect Inspection** | Is the product coming off the line within tolerance? |
-| **Model & Cost Analysis** | Which model is best, and what is it worth in currency? |
-| **Batch Analysis** | Score a whole CSV or database table at once. |
-| **Alerts** | What has been flagged this session, and what was recommended? |
-
-**Reading a risk score.** The score is a 0-100 transform of the calibrated
-failure probability. Below 30 is routine, 30-60 warrants a scheduled check,
-60-80 needs intervention this shift, and above 80 means stop and inspect.
-
-**Reading a SHAP value.** A positive value pushed the prediction toward failure,
-a negative one away from it. The magnitude is how hard it pushed. Every single
-prediction carries its own breakdown, so a recommendation always has a stated
-reason behind it.
-        """
-    )
-    if st.button("Close", type="primary", use_container_width=True):
-        st.session_state.show_guide = False
-        st.rerun()
-
-
-# ============================================================================
-# Router
-# ============================================================================
-
-def main() -> None:
-    """Route to the selected page, handling the cold start first."""
-    from src.models.baseline import artifacts_present
-
+    config = load_config()
+    model_path = artifact_path(config, PROJECT_ROOT)
     try:
-        artifacts_ready = artifacts_present(load_config_only(), project_root)
-    except Exception as exc:
-        st.error(f"Configuration could not be loaded: {exc}")
+        version = model_path.stat().st_mtime_ns
+    except FileNotFoundError:
+        render_setup(config)
         return
 
-    render_sidebar(artifacts_ready)
-
-    if not artifacts_ready:
-        render_cold_start()
+    try:
+        artifacts, config = get_predictor(version)
+    except Exception:
+        logger.exception("Could not load the model")
+        st.error("The trained model could not be loaded. Recreate it with the command below.")
+        st.code(TRAIN_COMMAND, language="bash")
         return
 
-    if st.session_state.get("show_guide", False):
-        render_guide_dialog()
-
-    page = st.session_state.current_page
-
-    try:
-        if page == "Asset Health":
-            from app.pages.executive_overview import render_page
-
-            render_page(project_root, load_artifacts, load_raw_dataset, load_results_json)
-
-        elif page == "Risk Assessment":
-            from app.pages.risk_predictor import render_page
-
-            render_page(project_root, load_artifacts, load_raw_dataset)
-
-        elif page == "Data Explorer":
-            from app.pages.data_explorer import render_page
-
-            render_page(project_root, load_raw_dataset)
-
-        elif page == "Model Diagnostics":
-            from app.pages.explainable_ai import render_page
-
-            render_page(project_root, load_artifacts, load_raw_dataset, load_results_json)
-
-        elif page == "Defect Inspection":
-            from app.pages.ceiling_inspection import render_page
-
-            render_page(project_root, load_artifacts, load_raw_dataset)
-
-        elif page == "Model & Cost Analysis":
-            from app.pages.model_comparison import render_page
-
-            render_page(project_root, load_artifacts, load_results_json, load_raw_dataset)
-
-        elif page == "Batch Analysis":
-            from app.pages.upload_predict import render_page
-
-            render_page(project_root, load_artifacts, load_raw_dataset)
-
-        elif page == "Alerts":
-            from app.pages.monitoring_alerts import render_page
-
-            render_page(project_root)
-
-    except FileNotFoundError as exc:
-        st.markdown(
-            render_notice(
-                "Artifacts missing",
-                f"A required file could not be found: <code>{exc}</code>. "
-                "Re-run <code>python scripts/train_pipeline.py</code>.",
-                "critical",
-            ),
-            unsafe_allow_html=True,
-        )
-    except Exception as exc:
-        st.markdown(
-            render_notice(
-                f"{type(exc).__name__} on the {page} page",
-                str(exc),
-                "critical",
-            ),
-            unsafe_allow_html=True,
-        )
-        with st.expander("Technical detail"):
-            import traceback
-
-            st.code(traceback.format_exc(), language="python")
-
-    st.markdown(
-        render_footer(
-            "Predictive maintenance and inspection platform",
-            f"Session started {datetime.now().strftime('%d %b %Y, %H:%M')}",
-        ),
-        unsafe_allow_html=True,
-    )
+    render_reading(artifacts, config)
+    render_batch(artifacts, config)
+    render_metrics(artifacts["metrics"])
 
 
 if __name__ == "__main__":

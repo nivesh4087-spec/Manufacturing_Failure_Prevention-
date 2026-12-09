@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.data.loader import (
     load_config,
     load_dataset,
+    load_training_dataset,
     fetch_dataset_ucirepo,
     rename_columns,
 )
@@ -31,6 +32,17 @@ class TestDataLoader:
         df = load_dataset(config)
         assert isinstance(df, pd.DataFrame)
         assert len(df) > 0
+
+    def test_bundled_training_csv(self, config):
+        root = Path(__file__).resolve().parents[1]
+        data, path = load_training_dataset(config, root)
+        assert path.relative_to(root).as_posix() == "data/raw/ai4i2020.csv"
+        assert data.shape == (10000, 14)
+        assert data["Machine failure"].sum() == 339
+
+    def test_missing_training_file_has_a_clear_error(self, config, tmp_path):
+        with pytest.raises(FileNotFoundError, match="Training dataset missing.*ai4i2020.csv"):
+            load_training_dataset(config, tmp_path)
 
     def test_fetch_ucirepo_integration(self):
         try:
