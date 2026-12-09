@@ -56,8 +56,7 @@ def recommended_change_point(profile: pd.DataFrame) -> Dict[str, Any]:
     """Derive a tool-change threshold from the measured wear profile.
 
     Picks the first bucket whose failure rate exceeds twice the rate of the
-    healthy region, then reports what changing the tooling at that point would
-    have avoided across the dataset.
+    low-wear region, then counts recorded failures above that point.
 
     Args:
         profile: Output of :func:`tool_wear_failure_profile`.

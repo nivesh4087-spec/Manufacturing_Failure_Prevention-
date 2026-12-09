@@ -94,7 +94,7 @@ def download_dataset(config: Dict[str, Any]) -> Path:
 
     Checks:
     1. Standard CSV path in data/raw/
-    2. Excel files (.xlsx, .xls) in data/raw/ or project root
+    2. Excel files (.xlsx) in data/raw/ or project root
     3. Alternate CSV filenames
     4. Downloads via ZIP or ucimlrepo if not present locally
 
@@ -117,11 +117,10 @@ def download_dataset(config: Dict[str, Any]) -> Path:
 
     # Check for Excel files in raw_dir or project root
     for search_dir in [raw_dir, project_root]:
-        for ext in ["*.xlsx", "*.xls"]:
-            excel_files = list(search_dir.glob(ext))
-            if excel_files:
-                logger.info("Found Excel dataset at %s", excel_files[0])
-                return excel_files[0]
+        excel_files = sorted(search_dir.glob("*.xlsx"))
+        if excel_files:
+            logger.info("Found Excel dataset at %s", excel_files[0])
+            return excel_files[0]
 
     # Check for common alternate CSV filenames
     for alt_name in ["ai4i2020.csv", "ai4i_2020.csv", "predictive_maintenance.csv"]:
@@ -171,7 +170,7 @@ def load_dataset(
 ) -> pd.DataFrame:
     """Load the AI4I 2020 dataset into a pandas DataFrame.
 
-    Supports reading CSV (.csv) and Excel (.xlsx, .xls) files.
+    Supports reading CSV (.csv) and Excel (.xlsx) files.
 
     Args:
         config: Project configuration dictionary.
@@ -195,7 +194,9 @@ def load_dataset(
     logger.info("Loading dataset from %s", file_path)
 
     # Auto-detect file format
-    if file_path.suffix.lower() in [".xlsx", ".xls"]:
+    if file_path.suffix.lower() == ".xls":
+        raise ValueError("Legacy .xls files are unsupported. Save the dataset as .xlsx or CSV.")
+    if file_path.suffix.lower() == ".xlsx":
         df = pd.read_excel(file_path)
     else:
         df = pd.read_csv(file_path)
