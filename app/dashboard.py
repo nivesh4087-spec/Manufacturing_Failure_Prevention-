@@ -94,8 +94,11 @@ def _render_evaluation(scored, threshold):
         "Readings": counts.to_numpy(),
     })
     cells = alt.Chart(matrix).encode(
-        x=alt.X("Model decision:N", title="Model decision", sort=["No alert", "Alert"]),
-        y=alt.Y("Recorded condition:N", title="Recorded condition", sort=["Normal", "Failed"]),
+        x=alt.X(
+            "Model decision:N", title="Model decision", sort=["No alert", "Alert"],
+            axis=alt.Axis(labelAngle=0),
+        ),
+        y=alt.Y("Recorded condition:N", title="Recorded", sort=["Normal", "Failed"]),
         tooltip=["Recorded condition", "Model decision", "Outcome", "Readings"],
     )
     background = cells.mark_rect(stroke="white", strokeWidth=2).encode(
