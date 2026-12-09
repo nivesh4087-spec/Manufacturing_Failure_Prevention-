@@ -42,6 +42,7 @@ def test_dashboard_estimates_a_reading(predictor):
     assert not app.error
     metrics = {metric.label: metric.value for metric in app.metric}
     assert app.title[0].value == "Equipment dashboard"
+    assert app.metric[0].label == "Failure probability"
     assert any(heading.value == "SHAP feature importance" for heading in app.subheader)
     assert app.radio(key="equipment_split").value == "Held-out test"
     test_metrics = predictor[0]["metrics"]["test"]
@@ -49,7 +50,8 @@ def test_dashboard_estimates_a_reading(predictor):
     assert int(metrics["Recorded failures"]) == true_positives + false_negatives
     assert int(metrics["Model alerts"]) == true_positives + false_positives
     assert int(metrics["Missed failures"]) == false_negatives
-    assert app.dataframe[0].value["Recorded condition"].eq("Failed").all()
+    equipment_table = next(table.value for table in app.dataframe if "Recorded condition" in table.value)
+    assert equipment_table["Recorded condition"].eq("Failed").all()
     probability = metrics["Failure probability"]
     assert 0 <= float(probability.rstrip("%")) <= 100
     assert any(heading.value == "Why this prediction?" for heading in app.subheader)
@@ -64,6 +66,19 @@ def test_dashboard_estimates_a_reading(predictor):
     edit = next(button for button in app.button if button.label == "Edit sensor readings")
     edit.click().run()
     assert app.number_input(key="tool_wear_min").value == 220
+
+    raw, _ = load_training_dataset(predictor[1], PROJECT_ROOT)
+    flagged = raw.loc[raw["UDI"].eq(4259)].iloc[0].rename(predictor[1]["data"]["feature_names"])
+    reading = {field: flagged[field] for field in predictor[1]["sensor_inputs"]}
+    for field, value in reading.items():
+        app.number_input(key=field).set_value(value)
+    reading["type"] = predictor[1]["preprocessing"]["type_encoding"][flagged["type"]]
+    expected = predict_reading(reading, *predictor)
+    next(button for button in app.button if button.label == "Estimate failure risk").click().run()
+    assert not app.exception
+    assert app.metric[0].value == f"{expected:.2%}"
+    assert app.metric[0].value != probability
+    assert any(block.value.startswith(f"Previous reading: {probability}") for block in app.caption)
 
 
 def test_csv_and_single_prediction_agree(predictor):

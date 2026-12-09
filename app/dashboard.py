@@ -24,6 +24,8 @@ def _record_explanation(model_version, record_index, _row, _artifacts, _config):
 
 
 def render_dashboard(artifacts, config, project_root, model_version, sample_size):
+    st.header("Benchmark equipment readings")
+    st.caption("These counts summarize the selected AI4I split.")
     view = st.radio(
         "Dataset split", ["Held-out test", "Training"], horizontal=True, key="equipment_split",
     )

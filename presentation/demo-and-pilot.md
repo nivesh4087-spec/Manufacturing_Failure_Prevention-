@@ -19,8 +19,8 @@ Start the Streamlit app from the repository root using the [setup instructions](
 | **Failure probability shown** | **0.04%** | **94.12%** |
 | **Risk score shown** | **0.1 / 100** | **95.0 / 100** |
 
-1. Enter the low-risk example and click **Estimate failure risk**. The dashboard opens on **Held-out test** and shows the equipment readings labelled as failed. Open **Your reading and SHAP explanation** to see that the submitted example is below the review threshold.
-2. Click **Edit sensor readings**, enter the flagged example, and click again. Open its SHAP explanation and compare the reference probability with the calibrated estimate. Point to the largest signed contribution and its input value.
+1. Enter the low-risk example and click **Estimate failure risk**. The dashboard opens with the submitted prediction and its SHAP chart at the top. The benchmark equipment section below opens on **Held-out test**.
+2. Click **Edit sensor readings**, enter the flagged example, and submit it. The top result shows the change from the previous reading. Compare the SHAP reference probability with the new estimate and point to the largest signed contribution.
 3. Explain that the AI4I labels are normal for row 4331 and failure for row 4259. These rows illustrate the interface. Use the full test set to discuss performance.
 
 For the flagged example, the reference is 3.26% and the prediction is 94.12%. The largest increases come from air temperature (+40.72 percentage points) and torque (+34.52 points). A technician would review the operating context before deciding what to inspect.

@@ -91,21 +91,31 @@ def render_reading(artifacts, config, model_version, defaults):
         except (ValueError, KeyError):
             logger.exception("Could not explain the prediction")
 
+        previous = st.session_state.get("assessment")
+        st.session_state["previous_probability"] = (
+            previous[1] if previous and previous[0] == model_version else None
+        )
         st.session_state["assessment"] = (model_version, probability, explanation, reading)
         st.session_state["editing_reading"] = False
         st.rerun()
 
 
-def render_assessment(probability, explanation, config):
+def render_assessment(probability, explanation, config, previous_probability):
     score = compute_risk_score(probability, config)
     band = get_risk_category(score, config)["label"].title()
     threshold = config["prediction"]["probability_threshold"]
-    st.subheader("Assessment")
+    st.subheader("Your submitted reading")
     left, right = st.columns(2)
-    left.metric("Failure probability", f"{probability:.2%}")
+    change = None
+    if previous_probability is not None:
+        difference = round(probability * 100, 2) - round(previous_probability * 100, 2)
+        change = f"{difference:+.2f} pp" if difference else "0.00 pp"
+    left.metric("Failure probability", f"{probability:.2%}", delta=change, delta_color="inverse")
     right.metric("Risk score", f"{score:.1f} / 100")
     status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
     st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
+    if change is not None:
+        st.caption(f"Previous reading: {previous_probability:.2%}. The change is in percentage points.")
     if explanation is not None:
         render_explanation(explanation, config)
     else:
@@ -158,12 +168,13 @@ def main():
         if st.button("Edit sensor readings"):
             st.session_state["editing_reading"] = True
             st.rerun()
+        render_assessment(
+            assessment[1], assessment[2], config, st.session_state.get("previous_probability"),
+        )
         render_dashboard(
             artifacts, config, PROJECT_ROOT, version,
             sample_size=settings["shap"]["dashboard_samples_per_status"],
         )
-        with st.expander("Your reading and SHAP explanation"):
-            render_assessment(assessment[1], assessment[2], config)
     else:
         title.title(APP_TITLE)
         st.caption("Model trained on the synthetic AI4I 2020 benchmark.")
