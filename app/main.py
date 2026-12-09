@@ -1,5 +1,6 @@
-﻿"""Streamlit entry point for machine failure prediction."""
+"""Streamlit entry point for machine failure prediction."""
 
+from itertools import batched
 import logging
 from pathlib import Path
 import sys
@@ -47,17 +48,22 @@ def render_setup(config):
 def render_reading(artifacts, config):
     with st.form("reading"):
         st.subheader("Sensor readings")
-        st.caption("The form starts with an example. Replace it with your machine readings.")
-        columns = st.columns(2)
-        reading = {}
-        for index, (field, settings) in enumerate(config["sensor_inputs"].items()):
-            reading[field] = columns[index % 2].number_input(
-                settings["label"], min_value=settings["min"], max_value=settings["max"],
-                value=settings["default"], step=settings["step"], key=field,
-            )
+        st.caption("Example values are prefilled.")
+        sensors = config["sensor_inputs"]
         encoding = config["preprocessing"]["type_encoding"]
-        tag = columns[1].selectbox("Product type", list(encoding), index=list(encoding).index("M"))
-        reading["type"] = encoding[tag]
+        grades = list(encoding)
+        reading = {}
+        for row in batched([*sensors, "type"], 2):
+            for field, column in zip(row, st.columns(len(row))):
+                if field == "type":
+                    grade = column.selectbox("Product type", grades, index=grades.index("M"))
+                    reading[field] = encoding[grade]
+                else:
+                    settings = sensors[field]
+                    reading[field] = column.number_input(
+                        settings["label"], min_value=settings["min"], max_value=settings["max"],
+                        value=settings["default"], step=settings["step"], key=field,
+                    )
         submitted = st.form_submit_button("Estimate failure risk", type="primary")
 
     if submitted:
@@ -76,7 +82,7 @@ def render_reading(artifacts, config):
         threshold = config["prediction"]["probability_threshold"]
         st.subheader("Assessment")
         left, right = st.columns(2)
-        left.metric("Failure probability", f"{probability:.1%}")
+        left.metric("Failure probability", f"{probability:.2%}")
         right.metric("Risk score", f"{score:.1f} / 100")
         status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
         st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
