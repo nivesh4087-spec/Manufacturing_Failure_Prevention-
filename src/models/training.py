@@ -1,6 +1,7 @@
 """Evaluation and persistence shared by the training profiles."""
 
 from hashlib import sha256
+from importlib.metadata import version
 
 from src.evaluation.evaluator import evaluate_all_models, evaluate_model_on_test, save_results
 from src.models.trainer import calibrate_model, save_model_artifacts
@@ -22,6 +23,7 @@ def finish_training(selection, processed, config, project_root, dataset_path, pr
     metrics = {
         "training_profile": profile,
         "seed": config["project"]["random_seed"],
+        "libraries": {name: version(name) for name in ("scikit-learn", "numpy", "pandas", "scipy")},
         "dataset": str(dataset_path.relative_to(project_root).as_posix()),
         "dataset_sha256": sha256(dataset_path.read_bytes()).hexdigest(),
         "split_rows": {

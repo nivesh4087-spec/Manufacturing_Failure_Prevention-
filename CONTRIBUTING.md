@@ -36,8 +36,8 @@ pip install -r requirements.txt
 ### First-time training (required for dashboard)
 
 ```bash
-python scripts/train_pipeline.py
-streamlit run app/main.py
+python scripts/train_pipeline.py --mode baseline
+python -m streamlit run app/main.py
 ```
 
 ---
@@ -111,8 +111,6 @@ python -m pytest tests/ -v
 # Run a specific test file
 python -m pytest tests/test_features.py -v
 
-# Run with coverage report
-python -m pytest tests/ --cov=src --cov-report=term-missing
 ```
 
 Tests live in `tests/` and mirror the `src/` structure. When adding a new feature, add corresponding tests.
