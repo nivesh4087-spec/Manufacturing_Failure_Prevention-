@@ -79,7 +79,6 @@ def render_page(project_root: Path, load_artifacts_fn, load_dataset_fn) -> None:
         st.markdown(render_notice("Models unavailable", str(exc), "critical"), unsafe_allow_html=True)
         return
 
-    model = artifacts.get("best_model_calibrated") or artifacts["best_model"]
     best_name = artifacts.get("best_model_name", "model")
 
     _ensure_defaults(config)
@@ -176,7 +175,7 @@ def render_page(project_root: Path, load_artifacts_fn, load_dataset_fn) -> None:
     }
     st.session_state.rp_type = input_data["type"]
 
-    from src.preprocessing.pipeline import preprocess_single_input
+    from src.inference.service import predict_reading
     from src.risk.scoring import (
         compute_risk_score,
         generate_early_warning,
@@ -185,11 +184,7 @@ def render_page(project_root: Path, load_artifacts_fn, load_dataset_fn) -> None:
     )
 
     try:
-        X_input = preprocess_single_input(
-            input_data, config, artifacts["scaler"], artifacts["feature_stats"],
-            artifacts["feature_names"], artifacts["numerical_cols"],
-        )
-        failure_prob = float(model.predict_proba(X_input)[:, 1][0])
+        failure_prob, X_input = predict_reading(input_data, artifacts, config)
     except Exception as exc:
         st.markdown(
             render_notice(f"{type(exc).__name__}", str(exc), "critical"), unsafe_allow_html=True
@@ -227,7 +222,7 @@ def render_page(project_root: Path, load_artifacts_fn, load_dataset_fn) -> None:
 
     r1, r2, r3, r4 = st.columns(4)
     with r1:
-        failing = failure_prob >= 0.5
+        failing = failure_prob >= config["prediction"]["probability_threshold"]
         st.markdown(
             render_stat_tile(
                 "Call", "Failure" if failing else "No failure",

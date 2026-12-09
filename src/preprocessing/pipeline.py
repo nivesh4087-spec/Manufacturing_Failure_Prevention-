@@ -338,6 +338,12 @@ def run_preprocessing_pipeline(
     # Step 4: Encode categorical
     df = encode_type_column(df, config)
 
+    # Whitelist inputs so additional labels or metadata cannot enter the model.
+    names = config["data"]["feature_names"]
+    model_columns = [names[col] for col in config["data"]["feature_columns"]]
+    model_columns.append(names[config["data"]["target_column"]])
+    df = df[model_columns]
+
     # Step 5: Split BEFORE feature engineering thresholds
     # (to prevent leakage from threshold computation)
     X_train, X_val, X_test, y_train, y_val, y_test = split_data(df, config)
@@ -387,6 +393,7 @@ def run_preprocessing_pipeline(
         "numerical_cols": numerical_cols,
         # Original split (for ablation studies)
         "X_train_original": X_train,
+        "X_train_original_scaled": X_train_scaled,
         "y_train_original": y_train,
     }
 

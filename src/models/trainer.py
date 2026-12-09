@@ -17,6 +17,7 @@ Training includes:
 """
 
 import logging
+from tempfile import NamedTemporaryFile
 import time
 from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
@@ -344,7 +345,8 @@ def evaluate_and_select_best(
         )
 
     # Sort by primary metric
-    results_table.sort(key=lambda x: x[primary_metric], reverse=True)
+    secondary_metric = config["selection"]["secondary_metric"]
+    results_table.sort(key=lambda row: (row[primary_metric], row[secondary_metric]), reverse=True)
     best_model_name = results_table[0]["model"]
 
     # Find the corresponding trained model
@@ -370,73 +372,30 @@ def evaluate_and_select_best(
 # Save / Load Model Artifacts
 # ============================================================================
 
-def save_model_artifacts(
-    artifacts: Dict[str, Any],
-    config: Dict[str, Any],
-    project_root: Path = None,
-) -> Path:
-    """Save all model artifacts to disk.
-
-    Saves:
-    - Best model (calibrated and uncalibrated)
-    - All trained models
-    - Preprocessing pipeline components
-    - Feature metadata
-    - Model metrics
-
-    Args:
-        artifacts: Dictionary of all artifacts to save.
-        config: Project configuration.
-        project_root: Project root directory.
-
-    Returns:
-        Path to saved artifacts directory.
-    """
+def artifact_path(config: Dict[str, Any], project_root: Path = None) -> Path:
     if project_root is None:
-        project_root = Path(__file__).resolve().parent.parent.parent
-
-    model_dir = project_root / config["artifacts"]["model_dir"]
-    model_dir.mkdir(parents=True, exist_ok=True)
-
-    # Save each artifact
-    for name, obj in artifacts.items():
-        filepath = model_dir / f"{name}.joblib"
-        joblib.dump(obj, filepath)
-        logger.info("Saved artifact: %s → %s", name, filepath)
-
-    logger.info("All model artifacts saved to %s", model_dir)
-    return model_dir
+        project_root = Path(__file__).resolve().parents[2]
+    return project_root / config["artifacts"]["model_dir"] / "model.joblib"
 
 
-def load_model_artifacts(
-    config: Dict[str, Any],
-    project_root: Path = None,
-) -> Dict[str, Any]:
-    """Load all model artifacts from disk.
+def save_model_artifacts(artifacts, config, project_root=None) -> Path:
+    """Publish one complete bundle so readers see matching model and preprocessing."""
+    path = artifact_path(config, project_root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as file:
+        temporary = Path(file.name)
+    try:
+        joblib.dump(artifacts, temporary)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    logger.info("Saved model bundle to %s", path)
+    return path.parent
 
-    Args:
-        config: Project configuration.
-        project_root: Project root directory.
 
-    Returns:
-        Dictionary of loaded artifacts.
-
-    Raises:
-        FileNotFoundError: If artifacts directory does not exist.
-    """
-    if project_root is None:
-        project_root = Path(__file__).resolve().parent.parent.parent
-
-    model_dir = project_root / config["artifacts"]["model_dir"]
-
-    if not model_dir.exists():
-        raise FileNotFoundError(f"Model artifacts directory not found: {model_dir}")
-
-    artifacts = {}
-    for filepath in model_dir.glob("*.joblib"):
-        name = filepath.stem
-        artifacts[name] = joblib.load(filepath)
-        logger.info("Loaded artifact: %s", name)
-
-    logger.info("Loaded %d artifacts from %s", len(artifacts), model_dir)
-    return artifacts
+def load_model_artifacts(config, project_root=None) -> Dict[str, Any]:
+    """Load the bundle produced by the current training command."""
+    path = artifact_path(config, project_root)
+    if not path.is_file():
+        raise FileNotFoundError(f"No trained model at {path}. Run python scripts/train_pipeline.py --mode baseline.")
+    return joblib.load(path)

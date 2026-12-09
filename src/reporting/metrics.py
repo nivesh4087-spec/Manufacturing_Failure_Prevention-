@@ -100,7 +100,7 @@ def model_facts(artifacts: Dict[str, Any]) -> Dict[str, Any]:
         )
 
     best_name = artifacts.get("best_model_name", results[0]["model"])
-    best = next((r for r in results if r["model"] == best_name), results[0])
+    best = artifacts["metrics"]["test"]
 
     return {
         "profile": artifacts.get("training_profile", "unknown"),
@@ -175,9 +175,7 @@ def cost_facts(
     Returns:
         The cost comparison, or an empty dict if no confusion matrix is stored.
     """
-    results = artifacts.get("test_results", [])
-    best_name = artifacts.get("best_model_name")
-    best = next((r for r in results if r["model"] == best_name), None)
+    best = artifacts["metrics"]["test"]
     if not best or not best.get("confusion_matrix"):
         return {}
 

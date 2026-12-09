@@ -31,26 +31,22 @@ project_root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(project_root))
 
 import numpy as np
-import pandas as pd
 
-from src.data.loader import load_config, load_dataset, get_dataset_summary
+from src.data.loader import load_config, load_training_dataset, get_dataset_summary
 from src.data.validator import run_full_validation
 from src.preprocessing.pipeline import run_preprocessing_pipeline
 from src.models.trainer import (
     train_all_models,
     evaluate_and_select_best,
-    calibrate_model,
-    save_model_artifacts,
 )
 from src.evaluation.evaluator import (
-    evaluate_all_models,
     generate_all_plots,
-    save_results,
     plot_class_distribution,
     plot_feature_distributions,
     plot_correlation_heatmap,
 )
 from src.features.engineer import generate_feature_report
+from src.models.training import finish_training
 
 # Configure logging
 logging.basicConfig(
@@ -157,12 +153,12 @@ def apply_mode(config: dict, mode: str) -> dict:
     return config
 
 
-def run_baseline_profile() -> None:
+def run_baseline_profile(skip_plots: bool) -> None:
     """Hand off to the short fixed-hyperparameter path."""
     from src.models.baseline import train_baseline
 
     config = load_config(str(project_root / "config" / "config.yaml"))
-    summary = train_baseline(config, project_root, progress=logger.info)
+    summary = train_baseline(config, project_root, generate_plots=not skip_plots)
     logger.info("Baseline complete in %.0fs. Best model: %s",
                 summary["elapsed_seconds"], summary["best_model_name"])
     for r in summary["test_results"]:
@@ -181,7 +177,7 @@ def main(argv=None):
     # The baseline profile is a much shorter pipeline of its own; hand over to
     # it rather than threading conditionals through every step below.
     if args.mode == "baseline":
-        run_baseline_profile()
+        run_baseline_profile(args.skip_plots)
         return
 
     # ========================================================================
@@ -197,7 +193,7 @@ def main(argv=None):
     # 2. LOAD DATASET
     # ========================================================================
     logger.info("\n[STEP 2] Loading AI4I 2020 dataset...")
-    df_raw = load_dataset(config)
+    df_raw, dataset_path = load_training_dataset(config, project_root)
     summary = get_dataset_summary(df_raw)
     logger.info("Dataset: %d rows × %d columns", summary["n_rows"], summary["n_columns"])
 
@@ -257,8 +253,7 @@ def main(argv=None):
         json.dump(feat_report, f, indent=2, default=str)
 
     # Generate feature distribution plot using unscaled data
-    df_for_eda = processed["X_train_unscaled"].copy()
-    df_for_eda["machine_failure"] = processed["y_train_original"].values[:len(df_for_eda)] if len(processed["y_train_original"]) >= len(df_for_eda) else y_train.values[:len(df_for_eda)]
+    df_for_eda = processed["X_train_unscaled"].assign(machine_failure=processed["y_train_original"])
     if not args.skip_plots:
         plot_feature_distributions(df_for_eda, "machine_failure", figures_dir)
         plt.close("all")
@@ -280,69 +275,9 @@ def main(argv=None):
     best_model = selection["best_model"]
     best_name = selection["best_model_name"]
     all_models = selection["all_trained_models"]
-
-    logger.info("BEST MODEL: %s", best_name)
-
-    # ========================================================================
-    # 8. TEST SET EVALUATION
-    # ========================================================================
-    logger.info("\n[STEP 8] Final evaluation on test set...")
-    test_results = evaluate_all_models(all_models, X_test, y_test)
-    save_results(test_results, config, project_root, "model_comparison.json")
-
-    # Print comparison table
-    logger.info("\n" + "=" * 80)
-    logger.info("MODEL COMPARISON — TEST SET RESULTS")
-    logger.info("=" * 80)
-    header = f"{'Model':<25} {'Precision':>10} {'Recall':>8} {'F1':>8} {'PR-AUC':>8} {'ROC-AUC':>9} {'Brier':>8}"
-    logger.info(header)
-    logger.info("-" * 80)
-    for r in test_results:
-        line = (f"{r['model']:<25} {r['precision']:>10.4f} {r['recall']:>8.4f} "
-                f"{r['f1']:>8.4f} {r['pr_auc']:>8.4f} {r['roc_auc']:>9.4f} "
-                f"{r['brier_score']:>8.4f}")
-        logger.info(line)
-    logger.info("=" * 80)
-
-    # ========================================================================
-    # 9. PROBABILITY CALIBRATION
-    # ========================================================================
-    logger.info("\n[STEP 9] Calibrating best model probabilities...")
-
-    # Use the original (un-resampled) training data for calibration
-    X_train_orig = processed["X_train_original"]
-    y_train_orig = processed["y_train_original"]
-
-    # Scale the original training data
-    from src.preprocessing.pipeline import apply_scaler
-    X_train_orig_scaled = apply_scaler(
-        X_train_orig, processed["scaler"], config,
-        feature_cols=processed["numerical_cols"]
-    )
-
-    calibrated_model = calibrate_model(
-        best_model, X_train_orig_scaled, y_train_orig,
-        config, model_name=best_name
-    )
-
-    # Evaluate calibrated model
-    from sklearn.metrics import f1_score, brier_score_loss
-    y_prob_uncal = best_model.predict_proba(X_test)[:, 1]
-    y_prob_cal = calibrated_model.predict_proba(X_test)[:, 1]
-
-    brier_uncal = brier_score_loss(y_test, y_prob_uncal)
-    brier_cal = brier_score_loss(y_test, y_prob_cal)
-
-    logger.info("Brier Score — Uncalibrated: %.4f, Calibrated: %.4f", brier_uncal, brier_cal)
-
-    calibration_results = {
-        "brier_uncalibrated": round(brier_uncal, 4),
-        "brier_calibrated": round(brier_cal, 4),
-        "improvement": round(brier_uncal - brier_cal, 4),
-        "method": config["calibration"]["method"],
-    }
-    with open(results_dir / "calibration_results.json", "w") as f:
-        json.dump(calibration_results, f, indent=2)
+    artifacts = finish_training(selection, processed, config, project_root, dataset_path, args.mode)
+    test_results = artifacts["test_results"]
+    calibrated_model = artifacts["best_model_calibrated"]
 
     # ========================================================================
     # 10. GENERATE EVALUATION PLOTS
@@ -371,43 +306,41 @@ def main(argv=None):
             model_type = result["model_type"]
             break
 
-    try:
-        if args.skip_shap:
-            raise RuntimeError("skipped by --skip-shap")
+    if not args.skip_shap:
+        try:
+            from src.explainability.shap_engine import SHAPEngine
 
-        from src.explainability.shap_engine import SHAPEngine
+            shap_engine = SHAPEngine(
+                model=best_model,  # Use uncalibrated for SHAP (tree structure)
+                X_background=X_train,
+                config=config,
+                model_type=model_type,
+                feature_names=processed["feature_names"],
+            )
 
-        shap_engine = SHAPEngine(
-            model=best_model,  # Use uncalibrated for SHAP (tree structure)
-            X_background=X_train,
-            config=config,
-            model_type=model_type,
-            feature_names=processed["feature_names"],
-        )
+            # Global SHAP analysis
+            shap_engine.generate_all_plots(X_test, figures_dir)
+            plt.close("all")
 
-        # Global SHAP analysis
-        shap_engine.generate_all_plots(X_test, figures_dir)
-        plt.close("all")
+            # Get feature importance
+            importance_df = shap_engine.get_global_importance()
+            importance_df.to_csv(results_dir / "shap_feature_importance.csv", index=False)
 
-        # Get feature importance
-        importance_df = shap_engine.get_global_importance()
-        importance_df.to_csv(results_dir / "shap_feature_importance.csv", index=False)
+            logger.info("\nSHAP Feature Importance:")
+            logger.info(importance_df.head(10).to_string())
 
-        logger.info("\nSHAP Feature Importance:")
-        logger.info(importance_df.head(10).to_string())
+            # Save SHAP engine reference data for dashboard
+            shap_data = {
+                "background_samples": len(shap_engine.X_background),
+                "model_type": model_type,
+                "feature_importance": importance_df.to_dict(orient="records"),
+            }
+            with open(results_dir / "shap_analysis.json", "w") as f:
+                json.dump(shap_data, f, indent=2, default=str)
 
-        # Save SHAP engine reference data for dashboard
-        shap_data = {
-            "background_samples": len(shap_engine.X_background),
-            "model_type": model_type,
-            "feature_importance": importance_df.to_dict(orient="records"),
-        }
-        with open(results_dir / "shap_analysis.json", "w") as f:
-            json.dump(shap_data, f, indent=2, default=str)
-
-    except Exception as e:
-        logger.error("SHAP analysis failed: %s", e)
-        logger.info("Dashboard will still work but without pre-computed SHAP plots.")
+        except Exception as e:
+            logger.error("SHAP analysis failed: %s", e)
+            logger.info("Dashboard will still work but without pre-computed SHAP plots.")
 
     # ========================================================================
     # 12. ABLATION STUDY
@@ -475,47 +408,8 @@ def main(argv=None):
         json.dump(ablation_results, f, indent=2, default=str)
 
     # ========================================================================
-    # 13. SAVE ALL ARTIFACTS
-    # ========================================================================
-    logger.info("\n[STEP 13] Saving model artifacts...")
-
-    artifacts = {
-        "training_profile": args.mode,
-        "best_model": best_model,
-        "best_model_calibrated": calibrated_model,
-        "best_model_name": best_name,
-        "all_models": all_models,
-        "scaler": processed["scaler"],
-        "feature_stats": processed["feature_stats"],
-        "feature_names": processed["feature_names"],
-        "numerical_cols": processed["numerical_cols"],
-        "config": config,
-        "test_results": test_results,
-        "selection_results": {
-            "best_model_name": best_name,
-            "comparison_table": selection["comparison_table"],
-        },
-    }
-
-    save_model_artifacts(artifacts, config, project_root)
-
-    # ========================================================================
-    # SUMMARY
-    # ========================================================================
-    logger.info("\n" + "=" * 70)
-    logger.info(" TRAINING PIPELINE COMPLETE")
-    logger.info("=" * 70)
-    logger.info("Best Model: %s", best_name)
-    logger.info("Best Model F1 (test): %.4f",
-                next((r["f1"] for r in test_results if r["model"] == best_name), 0))
-    logger.info("Best Model PR-AUC (test): %.4f",
-                next((r["pr_auc"] for r in test_results if r["model"] == best_name), 0))
-    logger.info("Calibration improvement (Brier): %.4f", calibration_results["improvement"])
-    logger.info("Artifacts saved to: %s", project_root / config["artifacts"]["model_dir"])
-    logger.info("Figures saved to: %s", figures_dir)
-    logger.info("Results saved to: %s", results_dir)
-    logger.info("\nRun the dashboard: streamlit run app/main.py")
-    logger.info("=" * 70)
+    metrics = artifacts["metrics"]["test"]
+    logger.info("Deployed %s: test F1 %.4f, PR-AUC %.4f", best_name, metrics["f1"], metrics["pr_auc"])
 
 
 if __name__ == "__main__":

@@ -55,11 +55,10 @@ st.markdown(get_custom_css(), unsafe_allow_html=True)
 def load_artifacts():
     """Load model artifacts and configuration. Cached for the server's lifetime."""
     from src.data.loader import load_config
-    from src.models.trainer import load_model_artifacts
+    from src.inference.service import load_predictor
 
     config = load_config(str(project_root / "config" / "config.yaml"))
-    artifacts = load_model_artifacts(config, project_root)
-    return artifacts, config
+    return load_predictor(config, project_root)
 
 
 @st.cache_data(show_spinner="Loading telemetry...")

@@ -231,6 +231,31 @@ def load_dataset(
     return df
 
 
+def load_training_dataset(config: Dict[str, Any], project_root: Path):
+    """Load the configured local CSV and exclude repeat telemetry before splitting."""
+    settings = config["data"]
+    path = project_root / settings["raw_dir"] / settings["dataset_filename"]
+    if not path.is_file():
+        raise FileNotFoundError(f"Training dataset missing: {path}. Restore the bundled AI4I CSV.")
+    frame = load_dataset(config, filepath=str(path))
+    features = settings["feature_columns"]
+    target = settings["target_column"]
+    required = [*features, target]
+    missing = sorted(set(required) - set(frame))
+    if missing:
+        raise ValueError(f"Training dataset is missing required columns: {', '.join(missing)}")
+    if frame[required].isna().any().any():
+        raise ValueError("Training dataset contains missing sensor readings or failure labels.")
+    if set(frame[target]) != {0, 1}:
+        raise ValueError("Training requires both Machine failure labels (0 and 1).")
+    cleaned = frame.drop_duplicates(subset=required)
+    if cleaned.duplicated(subset=features).any():
+        raise ValueError("Identical training readings have conflicting failure labels.")
+    if len(cleaned) != len(frame):
+        logger.info("Dropped %d repeated training rows.", len(frame) - len(cleaned))
+    return cleaned, path
+
+
 def rename_columns(
     df: pd.DataFrame,
     config: Dict[str, Any]

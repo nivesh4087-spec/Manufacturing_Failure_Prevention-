@@ -32,14 +32,14 @@ desktop.ini
 .ipynb_checkpoints/
 *.ipynb
 
-# Data (raw data should be downloaded, not committed)
-data/raw/*.csv
-data/raw/*.zip
+# Keep the bundled, attributed AI4I dataset; exclude other local telemetry.
+/data/raw/*
+!/data/raw/ai4i2020.csv
 data/processed/*.csv
 data/processed/*.pkl
 
 # Dataset files in project root (use data/raw/ instead)
-ai4i2020.csv
+/ai4i2020.csv
 ai4i+2020+predictive+maintenance+dataset.zip
 *.zip
 
