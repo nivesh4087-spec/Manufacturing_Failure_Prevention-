@@ -1,2 +1,2 @@
 # Preserve the original UCI CSV bytes and published SHA-256 on every platform.
-/data/raw/ai4i2020.csv -text
+/data/raw/ai4i2020.csv -text whitespace=cr-at-eol
