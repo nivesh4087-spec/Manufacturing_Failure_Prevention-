@@ -100,7 +100,7 @@ def model_facts(artifacts: Dict[str, Any]) -> Dict[str, Any]:
         )
 
     best_name = artifacts.get("best_model_name", results[0]["model"])
-    best = next((r for r in results if r["model"] == best_name), results[0])
+    best = artifacts["metrics"]["test"]
 
     return {
         "profile": artifacts.get("training_profile", "unknown"),
@@ -133,10 +133,9 @@ def model_facts(artifacts: Dict[str, Any]) -> Dict[str, Any]:
 
 def tool_wear_facts(df: pd.DataFrame, config: Dict[str, Any]) -> Dict[str, Any]:
     """Measure the tool-wear failure relationship and the interval it implies."""
-    from app.pages.ceiling_inspection import recommended_change_point, tool_wear_failure_profile
+    from src.reporting.tool_wear import recommended_change_point, tool_wear_failure_profile
 
-    profile_fn = getattr(tool_wear_failure_profile, "__wrapped__", tool_wear_failure_profile)
-    profile = profile_fn(df, config["data"]["target_column"])
+    profile = tool_wear_failure_profile(df, config["data"]["target_column"])
     finding = recommended_change_point(profile)
 
     return {
@@ -175,9 +174,7 @@ def cost_facts(
     Returns:
         The cost comparison, or an empty dict if no confusion matrix is stored.
     """
-    results = artifacts.get("test_results", [])
-    best_name = artifacts.get("best_model_name")
-    best = next((r for r in results if r["model"] == best_name), None)
+    best = artifacts["metrics"]["test"]
     if not best or not best.get("confusion_matrix"):
         return {}
 
@@ -262,7 +259,6 @@ def collect_metrics(project_root: Optional[Path] = None) -> Dict[str, Any]:
         "calibration": _load_json(results_dir / "calibration_results.json"),
         "ablation": _load_json(results_dir / "ablation_results.json"),
         "shap": _load_json(results_dir / "shap_analysis.json"),
-        "inspection": config.get("inspection", {}),
         "risk_thresholds": config["risk"]["thresholds"],
     }
     return metrics

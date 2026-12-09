@@ -22,9 +22,10 @@ from typing import Dict, Any, Tuple, Optional
 
 import pandas as pd
 import numpy as np
-import joblib
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
+
+from src.data.loader import rename_columns
 
 logger = logging.getLogger(__name__)
 
@@ -110,24 +111,6 @@ def encode_type_column(
             df[col_name] = df[col_name].fillna(0)
         logger.info("Encoded '%s' column: %s", col_name, encoding)
 
-    return df
-
-
-def rename_columns(
-    df: pd.DataFrame,
-    config: Dict[str, Any]
-) -> pd.DataFrame:
-    """Rename columns to clean internal names.
-
-    Args:
-        df: DataFrame with raw column names.
-        config: Project configuration.
-
-    Returns:
-        DataFrame with renamed columns.
-    """
-    rename_map = config["data"]["feature_names"]
-    df = df.rename(columns=rename_map)
     return df
 
 
@@ -325,8 +308,8 @@ def run_preprocessing_pipeline(
     2. Drop ID columns
     3. Rename columns
     4. Encode categorical variables
-    5. Feature engineering
-    6. Train/Val/Test split
+    5. Train/validation/test split
+    6. Feature engineering (fit on train)
     7. Scale features (fit on train)
     8. Handle class imbalance (train only)
 
@@ -337,7 +320,7 @@ def run_preprocessing_pipeline(
     Returns:
         Dictionary with all processed data and fitted transformers.
     """
-    from src.features.engineer import engineer_features, get_all_feature_names
+    from src.features.engineer import engineer_features
 
     logger.info("=" * 60)
     logger.info("Starting preprocessing pipeline")
@@ -354,6 +337,12 @@ def run_preprocessing_pipeline(
 
     # Step 4: Encode categorical
     df = encode_type_column(df, config)
+
+    # Whitelist inputs so additional labels or metadata cannot enter the model.
+    names = config["data"]["feature_names"]
+    model_columns = [names[col] for col in config["data"]["feature_columns"]]
+    model_columns.append(names[config["data"]["target_column"]])
+    df = df[model_columns]
 
     # Step 5: Split BEFORE feature engineering thresholds
     # (to prevent leakage from threshold computation)
@@ -404,6 +393,7 @@ def run_preprocessing_pipeline(
         "numerical_cols": numerical_cols,
         # Original split (for ablation studies)
         "X_train_original": X_train,
+        "X_train_original_scaled": X_train_scaled,
         "y_train_original": y_train,
     }
 

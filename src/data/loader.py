@@ -9,7 +9,6 @@ Source: https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance
 Size: 10,000 records, 14 columns
 """
 
-import os
 import logging
 import zipfile
 import urllib.request
@@ -34,11 +33,7 @@ def load_config(config_path: str = "config/config.yaml") -> Dict[str, Any]:
     Raises:
         FileNotFoundError: If config file does not exist.
     """
-    config_file = Path(config_path)
-    if not config_file.exists():
-        # Try relative to project root
-        project_root = Path(__file__).resolve().parent.parent.parent
-        config_file = project_root / config_path
+    config_file = get_project_root() / config_path
 
     if not config_file.exists():
         raise FileNotFoundError(f"Configuration file not found: {config_path}")
@@ -99,7 +94,7 @@ def download_dataset(config: Dict[str, Any]) -> Path:
 
     Checks:
     1. Standard CSV path in data/raw/
-    2. Excel files (.xlsx, .xls) in data/raw/ or project root
+    2. Excel files (.xlsx) in data/raw/ or project root
     3. Alternate CSV filenames
     4. Downloads via ZIP or ucimlrepo if not present locally
 
@@ -122,11 +117,10 @@ def download_dataset(config: Dict[str, Any]) -> Path:
 
     # Check for Excel files in raw_dir or project root
     for search_dir in [raw_dir, project_root]:
-        for ext in ["*.xlsx", "*.xls"]:
-            excel_files = list(search_dir.glob(ext))
-            if excel_files:
-                logger.info("Found Excel dataset at %s", excel_files[0])
-                return excel_files[0]
+        excel_files = sorted(search_dir.glob("*.xlsx"))
+        if excel_files:
+            logger.info("Found Excel dataset at %s", excel_files[0])
+            return excel_files[0]
 
     # Check for common alternate CSV filenames
     for alt_name in ["ai4i2020.csv", "ai4i_2020.csv", "predictive_maintenance.csv"]:
@@ -155,16 +149,8 @@ def download_dataset(config: Dict[str, Any]) -> Path:
         logger.info("Download complete. Extracting...")
 
         with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(raw_dir)
-
-        csv_files = list(raw_dir.glob("*.csv"))
-        if csv_files:
-            found_csv = csv_files[0]
-            if found_csv.name != config["data"]["dataset_filename"]:
-                found_csv.rename(csv_path)
-            logger.info("Dataset extracted to %s", csv_path)
-        else:
-            raise FileNotFoundError("No CSV file found in downloaded archive.")
+            csv_path.write_bytes(zf.read(config["data"]["dataset_filename"]))
+        logger.info("Dataset extracted to %s", csv_path)
 
         if zip_path.exists():
             zip_path.unlink()
@@ -178,27 +164,13 @@ def download_dataset(config: Dict[str, Any]) -> Path:
 
 
 
-def load_from_database(db_type: str, connection_string: str, query_or_table: str) -> pd.DataFrame:
-    """Load dataset directly from an external database (PostgreSQL, MySQL, SQLite, MongoDB, Snowflake)."""
-    try:
-        import sqlalchemy
-        engine = sqlalchemy.create_engine(connection_string)
-        if query_or_table.strip().lower().startswith("select"):
-            df = pd.read_sql_query(query_or_table, engine)
-        else:
-            df = pd.read_sql_table(query_or_table, engine)
-        return df
-    except Exception as e:
-        logger.error("Failed to fetch data from database (%s): %s", db_type, e)
-        raise RuntimeError(f"Database Connection Error ({db_type}): {e}")
-
 def load_dataset(
     config: Dict[str, Any],
     filepath: Optional[str] = None
 ) -> pd.DataFrame:
     """Load the AI4I 2020 dataset into a pandas DataFrame.
 
-    Supports reading CSV (.csv) and Excel (.xlsx, .xls) files.
+    Supports reading CSV (.csv) and Excel (.xlsx) files.
 
     Args:
         config: Project configuration dictionary.
@@ -222,7 +194,9 @@ def load_dataset(
     logger.info("Loading dataset from %s", file_path)
 
     # Auto-detect file format
-    if file_path.suffix.lower() in [".xlsx", ".xls"]:
+    if file_path.suffix.lower() == ".xls":
+        raise ValueError("Legacy .xls files are unsupported. Save the dataset as .xlsx or CSV.")
+    if file_path.suffix.lower() == ".xlsx":
         df = pd.read_excel(file_path)
     else:
         df = pd.read_csv(file_path)
@@ -234,6 +208,31 @@ def load_dataset(
     logger.info("Columns: %s", list(df.columns))
 
     return df
+
+
+def load_training_dataset(config: Dict[str, Any], project_root: Path):
+    """Load the configured local CSV and exclude repeat telemetry before splitting."""
+    settings = config["data"]
+    path = project_root / settings["raw_dir"] / settings["dataset_filename"]
+    if not path.is_file():
+        raise FileNotFoundError(f"Training dataset missing: {path}. Restore the bundled AI4I CSV.")
+    frame = load_dataset(config, filepath=str(path))
+    features = settings["feature_columns"]
+    target = settings["target_column"]
+    required = [*features, target]
+    missing = sorted(set(required) - set(frame))
+    if missing:
+        raise ValueError(f"Training dataset is missing required columns: {', '.join(missing)}")
+    if frame[required].isna().any().any():
+        raise ValueError("Training dataset contains missing sensor readings or failure labels.")
+    if set(frame[target]) != {0, 1}:
+        raise ValueError("Training requires both Machine failure labels (0 and 1).")
+    cleaned = frame.drop_duplicates(subset=required)
+    if cleaned.duplicated(subset=features).any():
+        raise ValueError("Identical training readings have conflicting failure labels.")
+    if len(cleaned) != len(frame):
+        logger.info("Dropped %d repeated training rows.", len(frame) - len(cleaned))
+    return cleaned, path
 
 
 def rename_columns(
@@ -251,7 +250,6 @@ def rename_columns(
     """
     rename_map = config["data"]["feature_names"]
     df_renamed = df.rename(columns=rename_map)
-    logger.info("Columns renamed: %s", list(rename_map.keys()))
     return df_renamed
 
 

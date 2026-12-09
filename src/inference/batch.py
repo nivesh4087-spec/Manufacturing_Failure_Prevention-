@@ -119,7 +119,7 @@ def score_frame(
     feature_stats: Mapping[str, float],
     feature_names: Iterable[str],
     numerical_cols: Iterable[str],
-    decision_threshold: float = 0.5,
+    decision_threshold: float | None = None,
 ) -> pd.DataFrame:
     """Score a batch of telemetry rows.
 
@@ -146,6 +146,8 @@ def score_frame(
     X = build_feature_frame(df, column_mapping, config, feature_stats, feature_names)
     X_scaled = apply_scaler(X, scaler, dict(config), feature_cols=list(numerical_cols))
 
+    if decision_threshold is None:
+        decision_threshold = config.get("prediction", {}).get("probability_threshold", 0.5)
     probabilities = model.predict_proba(X_scaled)[:, 1]
     risk_scores = np.array([compute_risk_score(float(p), dict(config)) for p in probabilities])
     categories = [get_risk_category(float(s), dict(config))["label"] for s in risk_scores]

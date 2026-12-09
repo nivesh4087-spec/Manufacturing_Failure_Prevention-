@@ -15,6 +15,7 @@ All plots are saved to reports/figures/ in high-resolution professional styling.
 """
 
 import logging
+from tempfile import NamedTemporaryFile
 import json
 from pathlib import Path
 from typing import Dict, Any, List
@@ -124,6 +125,7 @@ def evaluate_model_on_test(
     X_test: pd.DataFrame,
     y_test: pd.Series,
     model_name: str = "Model",
+    threshold: float | None = None,
 ) -> Dict[str, Any]:
     """Evaluate a single model on the test set.
 
@@ -136,11 +138,12 @@ def evaluate_model_on_test(
     Returns:
         Evaluation metrics dictionary.
     """
-    y_pred = model.predict(X_test)
     y_prob = model.predict_proba(X_test)[:, 1]
+    y_pred = model.predict(X_test) if threshold is None else (y_prob >= threshold).astype(int)
 
     metrics = {
         "model": model_name,
+        "accuracy": round(float((y_pred == y_test).mean()), 4),
         "precision": round(float(precision_score(y_test, y_pred, zero_division=0)), 4),
         "recall": round(float(recall_score(y_test, y_pred, zero_division=0)), 4),
         "f1": round(float(f1_score(y_test, y_pred, zero_division=0)), 4),
@@ -612,7 +615,7 @@ def plot_correlation_heatmap(
 
 
 def save_results(
-    results: List[Dict[str, Any]],
+    results: list | dict,
     config: Dict[str, Any],
     project_root: Path = None,
     filename: str = "model_comparison.json",
@@ -634,18 +637,17 @@ def save_results(
     results_dir = project_root / config["artifacts"]["results_dir"]
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    # Make serializable
-    serializable = []
-    for r in results:
-        entry = {k: v for k, v in r.items()
-                 if k != "classification_report"}
-        if "classification_report" in r:
-            entry["classification_report"] = r["classification_report"]
-        serializable.append(entry)
-
     filepath = results_dir / filename
-    with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(serializable, f, indent=2, default=str)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=results_dir, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(results, file, indent=2, default=str)
+            file.write("\n")
+            file.close()
+            temporary.replace(filepath)
+        finally:
+            file.close()
+            temporary.unlink(missing_ok=True)
 
     logger.info("Results saved to %s", filepath)
     return filepath

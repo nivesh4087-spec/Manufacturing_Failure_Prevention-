@@ -1,47 +1,17 @@
-# ============================================================================
-# Manufacturing Failure Prevention Platform — dependencies
-#
-# xgboost and shap are optional at runtime: the platform detects their absence,
-# logs a warning and continues without them. They are listed because the full
-# training profile uses both.
-# ============================================================================
+# Python 3.12
+imbalanced-learn==0.13.0
+joblib==1.4.2
+matplotlib==3.10.3
+numpy==2.2.6
+openpyxl==3.1.5
+pandas==2.2.3
+PyYAML==6.0.2
+scikit-learn==1.6.1
+scipy==1.15.3
+seaborn==0.13.2
+streamlit==1.45.1
+threadpoolctl==3.6.0
+ucimlrepo==0.0.7
 
-# Core Data Science
-pandas>=2.0.0
-numpy>=1.24.0
-
-# Machine Learning
-scikit-learn>=1.3.0
-xgboost>=2.0.0
-imbalanced-learn>=0.11.0
-
-# Explainable AI
-shap>=0.43.0
-
-# Visualization
-matplotlib>=3.8.0
-seaborn>=0.13.0
-plotly>=5.18.0
-
-# Computer vision (Defect Inspection page frame rendering)
-opencv-python-headless>=4.8.0
-Pillow>=10.0.0
-
-# Dashboard
-streamlit>=1.28.0
-
-# Configuration
-pyyaml>=6.0.0
-
-# Database connectors (telemetry import)
-SQLAlchemy>=2.0.0
-
-# Model Serialization
-joblib>=1.3.0
-
-# Testing
-pytest>=7.4.0
-
-# Utilities
-ucimlrepo>=0.0.3
-openpyxl>=3.1.0
+# Tests
+pytest==8.3.5
