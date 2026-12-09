@@ -1,0 +1,52 @@
+{
+  "training_profile": "baseline",
+  "seed": 42,
+  "libraries": {
+    "scikit-learn": "1.6.1",
+    "numpy": "2.2.6",
+    "pandas": "2.2.3",
+    "scipy": "1.15.3"
+  },
+  "dataset": "data/raw/ai4i2020.csv",
+  "dataset_sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
+  "split_rows": {
+    "train": 7000,
+    "validation": 1500,
+    "test": 1500
+  },
+  "test_failures": 51,
+  "threshold": 0.5,
+  "calibration": "isotonic",
+  "selection_metrics": [
+    {
+      "model": "Random Forest",
+      "f1": 0.8211,
+      "pr_auc": 0.8503
+    },
+    {
+      "model": "HistGradientBoosting",
+      "f1": 0.7917,
+      "pr_auc": 0.8205
+    }
+  ],
+  "test": {
+    "model": "Random Forest",
+    "accuracy": 0.994,
+    "precision": 0.92,
+    "recall": 0.902,
+    "f1": 0.9109,
+    "roc_auc": 0.9807,
+    "pr_auc": 0.9279,
+    "brier_score": 0.006,
+    "confusion_matrix": [
+      [
+        1445,
+        4
+      ],
+      [
+        5,
+        46
+      ]
+    ]
+  }
+}

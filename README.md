@@ -25,7 +25,13 @@ The training run writes the model and preprocessing bundle to `models/model.jobl
 
 ## Held-out results
 
-The [published evaluation](reports/metrics.json) records the selected baseline, split sizes, classification metrics, and confusion matrix. AI4I is a synthetic benchmark. Evaluating the model for plant use requires a time-based test on local sensor readings and observed failures.
+The calibrated Random Forest won on validation F1. On 1,500 held-out readings it detected 46 of 51 failures and raised 4 false alarms.
+
+| Accuracy | Precision | Recall | F1 | Average precision | ROC-AUC |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.9940 | 0.9200 | 0.9020 | 0.9109 | 0.9279 | 0.9807 |
+
+The [published evaluation](reports/metrics.json) includes the validation comparison, dependency versions, and confusion matrix. AI4I is a synthetic benchmark. Evaluating the model for plant use requires a time-based test on local sensor readings and observed failures.
 
 ## Repository layout
 
