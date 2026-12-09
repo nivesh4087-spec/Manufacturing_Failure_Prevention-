@@ -41,7 +41,10 @@ def test_dashboard_estimates_a_reading(predictor):
     assert not app.exception
     assert not app.error
     assert app.metric[0].label == "Failure probability"
-    assert 0 <= float(app.metric[0].value.rstrip("%")) <= 100
+    probability = app.metric[0].value
+    assert 0 <= float(probability.rstrip("%")) <= 100
+    app.run()
+    assert app.metric[0].value == probability
 
 
 def test_csv_and_single_prediction_agree(predictor):

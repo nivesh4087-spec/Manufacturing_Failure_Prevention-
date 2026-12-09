@@ -45,7 +45,7 @@ def render_setup(config):
     st.code(TRAIN_COMMAND, language="bash")
 
 
-def render_reading(artifacts, config):
+def render_reading(artifacts, config, model_version):
     with st.form("reading"):
         st.subheader("Sensor readings")
         st.caption("Example values are prefilled.")
@@ -67,6 +67,7 @@ def render_reading(artifacts, config):
         submitted = st.form_submit_button("Estimate failure risk", type="primary")
 
     if submitted:
+        st.session_state.pop("assessment", None)
         try:
             probability = predict_reading(reading, artifacts, config)
         except ValueError as exc:
@@ -77,15 +78,22 @@ def render_reading(artifacts, config):
             st.error("The model could not score this reading. Check the training setup and try again.")
             return
 
-        score = compute_risk_score(probability, config)
-        band = get_risk_category(score, config)["label"].title()
-        threshold = config["prediction"]["probability_threshold"]
-        st.subheader("Assessment")
-        left, right = st.columns(2)
-        left.metric("Failure probability", f"{probability:.2%}")
-        right.metric("Risk score", f"{score:.1f} / 100")
-        status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
-        st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
+        st.session_state["assessment"] = (model_version, probability)
+
+    assessment = st.session_state.get("assessment")
+    if assessment is None or assessment[0] != model_version:
+        return
+
+    probability = assessment[1]
+    score = compute_risk_score(probability, config)
+    band = get_risk_category(score, config)["label"].title()
+    threshold = config["prediction"]["probability_threshold"]
+    st.subheader("Assessment")
+    left, right = st.columns(2)
+    left.metric("Failure probability", f"{probability:.2%}")
+    right.metric("Risk score", f"{score:.1f} / 100")
+    status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
+    st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
 
 
 def render_metrics(metrics):
@@ -124,7 +132,7 @@ def main():
         st.code(TRAIN_COMMAND, language="bash")
         return
 
-    render_reading(artifacts, config)
+    render_reading(artifacts, config, version)
     render_batch(artifacts, config)
     render_metrics(artifacts["metrics"])
 
