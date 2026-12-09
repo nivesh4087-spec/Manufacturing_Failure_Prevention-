@@ -19,11 +19,13 @@ Start the Streamlit app from the repository root using the [setup instructions](
 | **Failure probability shown** | **0.04%** | **94.12%** |
 | **Risk score shown** | **0.1 / 100** | **95.0 / 100** |
 
-1. Enter the low-risk example and click **Estimate failure risk**. Point out that the reading is below the review threshold.
-2. Enter the flagged example and click again. Point out the flagged status and describe the proposed response. A technician would check the station's operating context and review the load, speed, and tooling readings.
+1. Enter the low-risk example and click **Estimate failure risk**. The dashboard opens on **Held-out test** and shows the equipment readings labelled as failed. Open **Your reading and SHAP explanation** to see that the submitted example is below the review threshold.
+2. Click **Edit sensor readings**, enter the flagged example, and click again. Open its SHAP explanation and compare the reference probability with the calibrated estimate. Point to the largest signed contribution and its input value.
 3. Explain that the AI4I labels are normal for row 4331 and failure for row 4259. These rows illustrate the interface. Use the full test set to discuss performance.
 
-The flagged example has higher torque and lower speed than the low-risk reading. These are visible operating conditions. A per-reading attribution would show how much each input contributed to the model output.
+For the flagged example, the reference is 3.26% and the prediction is 94.12%. The largest increases come from air temperature (+40.72 percentage points) and torque (+34.52 points). A technician would review the operating context before deciding what to inspect.
+
+On the equipment dashboard, change **Show equipment** to **Missed failures** to see the five held-out failures the model missed. The **SHAP feature importance** chart compares the typical contribution size for sampled failed and normal readings. Switch to **Training** to show the same views for the model's fitting data.
 
 ## CSV walkthrough
 
@@ -35,7 +37,7 @@ L,301.5,309.8,1549,38.5,81
 M,302.7,311.1,1297,60.7,125
 ```
 
-Open **Model performance** to show the source of the headline results. The [evaluation record](../reports/metrics.json) includes the counts behind the on-screen scores.
+Choose CSV data row 2 and click **Explain CSV reading** to see the same feature contributions for the flagged example. Open **Model performance** to show the source of the headline results. The [evaluation record](../reports/metrics.json) includes the counts behind the on-screen scores.
 
 ## Why try it on one Novella station
 
@@ -62,7 +64,7 @@ For a business case, compare observed downtime costs and available warning time 
 
 **What information can an operator act on today?** The reading, estimated failure probability, risk band, and review flag provide a starting point for inspection. A pilot should test how operators use these alongside maintenance logs and operating procedures.
 
-**Where are the explanations requested in the brief?** The optional offline SHAP workflow and individual explanation helper are in the repository. The current dashboard shows the probability and review status. Displaying trustworthy contributions per alert is a milestone for the pilot.
+**Where are the explanations requested in the brief?** The **Why this prediction?** chart shows how each input raised or lowered the calibrated estimate. The same explanation is available for one selected CSV row at a time. A plant trial would check whether these explanations help staff decide what to inspect.
 
 **Will the system tell us how many hours remain before a breakdown?** The prototype scores the operating reading against the benchmark failure label. For a forecast horizon, a pilot would label earlier readings by whether a failure followed within an agreed warning window.
 

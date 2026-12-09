@@ -110,6 +110,24 @@ def build_feature_frame(
     return engineered[feature_names]
 
 
+def predict_probabilities(
+    df: pd.DataFrame,
+    column_mapping: Mapping[str, str],
+    model: Any,
+    scaler: Any,
+    config: Mapping[str, Any],
+    feature_stats: Mapping[str, float],
+    feature_names: Iterable[str],
+    numerical_cols: Iterable[str],
+) -> np.ndarray:
+    """Apply the fitted preprocessing and return calibrated failure probabilities."""
+    from src.preprocessing.pipeline import apply_scaler
+
+    features = build_feature_frame(df, column_mapping, config, feature_stats, feature_names)
+    scaled = apply_scaler(features, scaler, dict(config), feature_cols=list(numerical_cols))
+    return model.predict_proba(scaled)[:, 1]
+
+
 def score_frame(
     df: pd.DataFrame,
     column_mapping: Mapping[str, str],
@@ -140,15 +158,13 @@ def score_frame(
         A DataFrame indexed like ``df`` with ``failure_probability`` (0-1),
         ``risk_score`` (0-100), ``risk_category`` and ``prediction``.
     """
-    from src.preprocessing.pipeline import apply_scaler
     from src.risk.scoring import compute_risk_score, get_risk_category
-
-    X = build_feature_frame(df, column_mapping, config, feature_stats, feature_names)
-    X_scaled = apply_scaler(X, scaler, dict(config), feature_cols=list(numerical_cols))
 
     if decision_threshold is None:
         decision_threshold = config.get("prediction", {}).get("probability_threshold", 0.5)
-    probabilities = model.predict_proba(X_scaled)[:, 1]
+    probabilities = predict_probabilities(
+        df, column_mapping, model, scaler, config, feature_stats, feature_names, numerical_cols
+    )
     risk_scores = np.array([compute_risk_score(float(p), dict(config)) for p in probabilities])
     categories = [get_risk_category(float(s), dict(config))["label"] for s in risk_scores]
 

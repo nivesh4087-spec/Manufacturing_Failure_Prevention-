@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 import sys
 
+import pandas as pd
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -12,12 +13,15 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app.batch import render_batch
+from app.dashboard import render_dashboard
+from app.explanation import render_explanation
 from src.data.loader import load_config
-from src.inference.service import load_predictor, predict_reading
+from src.inference.service import explain_reading, load_predictor, predict_reading
 from src.models.trainer import artifact_path
 from src.risk.scoring import compute_risk_score, get_risk_category
 
 logger = logging.getLogger(__name__)
+APP_TITLE = "Machine failure prediction"
 TRAIN_COMMAND = "python scripts/train_pipeline.py --mode baseline"
 
 
@@ -45,10 +49,10 @@ def render_setup(config):
     st.code(TRAIN_COMMAND, language="bash")
 
 
-def render_reading(artifacts, config, model_version):
+def render_reading(artifacts, config, model_version, defaults):
     with st.form("reading"):
         st.subheader("Sensor readings")
-        st.caption("Example values are prefilled.")
+        st.caption("Submit a reading to open the equipment dashboard and explain its estimate.")
         sensors = config["sensor_inputs"]
         encoding = config["preprocessing"]["type_encoding"]
         grades = list(encoding)
@@ -56,18 +60,20 @@ def render_reading(artifacts, config, model_version):
         for row in batched([*sensors, "type"], 2):
             for field, column in zip(row, st.columns(len(row))):
                 if field == "type":
-                    grade = column.selectbox("Product type", grades, index=grades.index("M"))
+                    previous_grade = defaults.get("type", encoding["M"])
+                    grade = column.selectbox(
+                        "Product type", grades, index=list(encoding.values()).index(previous_grade),
+                    )
                     reading[field] = encoding[grade]
                 else:
                     settings = sensors[field]
                     reading[field] = column.number_input(
                         settings["label"], min_value=settings["min"], max_value=settings["max"],
-                        value=settings["default"], step=settings["step"], key=field,
+                        value=defaults.get(field, settings["default"]), step=settings["step"], key=field,
                     )
         submitted = st.form_submit_button("Estimate failure risk", type="primary")
 
     if submitted:
-        st.session_state.pop("assessment", None)
         try:
             probability = predict_reading(reading, artifacts, config)
         except ValueError as exc:
@@ -78,13 +84,19 @@ def render_reading(artifacts, config, model_version):
             st.error("The model could not score this reading. Check the training setup and try again.")
             return
 
-        st.session_state["assessment"] = (model_version, probability)
+        explanation = None
+        try:
+            with st.spinner("Calculating SHAP contributions..."):
+                explanation = explain_reading(pd.DataFrame([reading]), artifacts, config)
+        except (ValueError, KeyError):
+            logger.exception("Could not explain the prediction")
 
-    assessment = st.session_state.get("assessment")
-    if assessment is None or assessment[0] != model_version:
-        return
+        st.session_state["assessment"] = (model_version, probability, explanation, reading)
+        st.session_state["editing_reading"] = False
+        st.rerun()
 
-    probability = assessment[1]
+
+def render_assessment(probability, explanation, config):
     score = compute_risk_score(probability, config)
     band = get_risk_category(score, config)["label"].title()
     threshold = config["prediction"]["probability_threshold"]
@@ -94,6 +106,10 @@ def render_reading(artifacts, config, model_version):
     right.metric("Risk score", f"{score:.1f} / 100")
     status = "Flagged for review" if probability >= threshold else "Below the alert threshold"
     st.caption(f"{band} · {status} at the {threshold:.0%} decision threshold.")
+    if explanation is not None:
+        render_explanation(explanation, config)
+    else:
+        st.warning("SHAP contributions are unavailable for this model bundle. Retrain the model to restore them.")
 
 
 def render_metrics(metrics):
@@ -111,29 +127,52 @@ def render_metrics(metrics):
 
 
 def main():
-    st.set_page_config(page_title="Machine failure prediction", layout="centered")
-    st.title("Machine failure prediction")
-    st.write("Estimate failure risk from manufacturing sensor readings.")
-    st.caption("Model trained on the synthetic AI4I 2020 benchmark.")
+    st.set_page_config(page_title=APP_TITLE, layout="centered")
+    title = st.empty()
 
-    config = load_config()
-    model_path = artifact_path(config, PROJECT_ROOT)
+    settings = load_config()
+    model_path = artifact_path(settings, PROJECT_ROOT)
     try:
         version = model_path.stat().st_mtime_ns
     except FileNotFoundError:
-        render_setup(config)
+        title.title(APP_TITLE)
+        render_setup(settings)
         return
 
     try:
         artifacts, config = get_predictor(version)
     except Exception:
         logger.exception("Could not load the model")
+        title.title(APP_TITLE)
         st.error("The trained model could not be loaded. Recreate it with the command below.")
         st.code(TRAIN_COMMAND, language="bash")
         return
 
-    render_reading(artifacts, config, version)
-    render_batch(artifacts, config)
+    assessment = st.session_state.get("assessment")
+    if assessment is not None and (assessment[0] != version or len(assessment) != 4):
+        assessment = None
+
+    if assessment and not st.session_state.get("editing_reading", False):
+        title.title("Equipment dashboard")
+        st.caption("Synthetic AI4I equipment readings for the ceiling-fan demo.")
+        if st.button("Edit sensor readings"):
+            st.session_state["editing_reading"] = True
+            st.rerun()
+        render_dashboard(
+            artifacts, config, PROJECT_ROOT, version,
+            sample_size=settings["shap"]["dashboard_samples_per_status"],
+        )
+        with st.expander("Your reading and SHAP explanation"):
+            render_assessment(assessment[1], assessment[2], config)
+    else:
+        title.title(APP_TITLE)
+        st.caption("Model trained on the synthetic AI4I 2020 benchmark.")
+        defaults = assessment[3] if assessment else {}
+        if assessment and st.button("Back to dashboard"):
+            st.session_state["editing_reading"] = False
+            st.rerun()
+        render_reading(artifacts, config, version, defaults)
+    render_batch(artifacts, config, version)
     render_metrics(artifacts["metrics"])
 
 
